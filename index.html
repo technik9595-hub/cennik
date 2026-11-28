@@ -142,6 +142,13 @@ h2{margin:0;font-size:17px;font-weight:600}
 @keyframes sheetup{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
 .shake{animation:shake .45s ease-in-out}
 @keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-4px)}40%,80%{transform:translateX(4px)}}
+#splash{position:fixed;inset:0;z-index:70;background:#1D4ED8;display:flex;align-items:center;justify-content:center;transition:opacity .45s ease,visibility .45s}
+#splash.out{opacity:0;visibility:hidden}
+#splash .lg{position:relative;width:130px;height:84px;border-radius:18px;background:rgba(255,255,255,.14);overflow:hidden;animation:splpop .5s cubic-bezier(.2,.8,.2,1) both}
+#splash .br{position:absolute;left:16px;right:16px;top:14px;bottom:14px;background:repeating-linear-gradient(90deg,#fff 0 4px,transparent 4px 7px,#fff 7px 9px,transparent 9px 13px,#fff 13px 19px,transparent 19px 22px);opacity:.9}
+#splash .ln{position:absolute;left:0;right:0;height:3px;background:#fff;box-shadow:0 0 10px 3px rgba(255,255,255,.7);animation:splsweep 1.3s ease-in-out .3s both}
+@keyframes splpop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+@keyframes splsweep{0%{top:4%}50%{top:90%}100%{top:4%}}
 @media (prefers-reduced-motion: reduce){.scantile .sw{animation:none;top:46%}.scanflash,.donecheck,.itemin,.pbar,.pulse-red,.overlay.anim-in,.overlay.anim-in .sheet,.shake{animation:none!important}.donecheck{display:none}}
 </style>
 </head>
@@ -2828,7 +2835,19 @@ document.addEventListener('change', async function(e){
 });
 
 /* ---------- start ---------- */
+function splashShow(){
+  if (noMotion()) return;
+  var d = document.createElement('div'); d.id = 'splash'; d.setAttribute('aria-hidden', 'true');
+  d.innerHTML = '<div class="lg"><div class="br"></div><div class="ln"></div></div>';
+  document.body.appendChild(d);
+  setTimeout(function(){
+    d.classList.add('out');
+    if (S.view === 'panel' && !S.modal){ render._pv = null; render(); }
+    setTimeout(function(){ d.remove(); }, 500);
+  }, 1800);
+}
 async function start(){
+  splashShow();
   try { await store.init(); S.view = 'panel'; }
   catch(e){ S.view = 'error'; }
   render();
