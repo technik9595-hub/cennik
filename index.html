@@ -203,7 +203,10 @@ function calc(price, catId, noRabat){
   return {after: after, sale: roundSale(after * (1 + (c.marza || 0) / 100)), c: c};
 }
 function calcP(p){
-  var k = calc(p.price, p.category, p.noRabat);
+  var c0 = cat(p.category) || {rabat:0, marza:0};
+  var rab = p.noRabat ? 0 : (p.rabat != null ? p.rabat : (c0.rabat || 0)), mar = p.marza != null ? p.marza : (c0.marza || 0);
+  var after0 = r2(p.price * (1 - rab / 100));
+  var k = {after:after0, sale:roundSale(after0 * (1 + mar / 100)), c:{name:c0.name, color:c0.color, rabat:rab, marza:mar}};
   k.noRabat = !!p.noRabat;
   k.autoSale = k.sale;
   if (p.manualSale > 0){ k.sale = r2(p.manualSale); k.manual = true; }
@@ -336,6 +339,7 @@ function render(){
   var v = VIEWS[S.view] || VIEWS.home;
   app.innerHTML = v() + (S.modal ? MODALS[S.modal.type]() : '');
   if (S.view === 'rabat') renderPreview();
+  if (S.modal && S.modal.type === 'supscan') supRecalc('');
   if (live) startLive();
 }
 
@@ -891,7 +895,8 @@ VIEWS.newwz = function(){
     '<div class="pad" style="display:flex;flex-direction:column;gap:6px"><div class="small" style="white-space:normal;color:#374151"><b>Jak skopiować tekst:</b> przytrzymaj palec na tekście na zdjęciu → <b>Zaznacz wszystko</b> → <b>Kopiuj</b>. Potem wklej poniżej.</div>' +
     '<div class="btnrow"><button class="btn ghost" style="min-height:40px;font-size:14px" data-a="pickcam">Inne zdjęcie</button><button class="btn ghost" style="min-height:40px;font-size:14px" data-a="rmimg" data-i="0">Usuń zdjęcie</button></div></div></div>' :
     '<div style="padding:0 16px 12px"><button class="btn outline" style="width:100%" data-a="pickcam">' + IC.cam.replace('width="34" height="34"', 'width="20" height="20"') + 'Zrób zdjęcie WZ (żeby skopiować tekst)</button></div>';
-  var body = '<div class="listhead"><span class="label">1. Zdjęcie (nieobowiązkowe)</span></div>' + photo +
+  var body = (w.type === 'supplier' ? '<div style="padding:0 16px 12px"><button class="btn primary" style="width:100%;min-height:58px" data-a="supscanstart">' + IC.barcode + 'Skanuj produkty z dostawy</button><button class="btn outline" style="width:100%;margin-top:10px" data-a="supmanual">+ Wpisz produkt ręcznie</button><div class="hint" style="padding-top:8px">Skanujesz kod albo wpisujesz produkt → podajesz cenę zakupu, rabat i marżę → zapisuje się od razu w cenniku.</div></div><div class="listhead" style="padding-top:6px"><span class="label">Albo wklej tekst z całej WZ</span></div>' : '') +
+    '<div class="listhead"><span class="label">1. Zdjęcie (nieobowiązkowe)</span></div>' + photo +
     '<div class="listhead"><span class="label">2. Wklej tekst z WZ</span></div>' +
     '<div class="card pad" style="display:flex;flex-direction:column;gap:8px"><label class="vh" for="wz_text">Tekst WZ</label>' +
     '<textarea id="wz_text" data-f="wztext" rows="8" placeholder="Wklej tutaj tekst skopiowany ze zdjęcia WZ (Tekst na żywo w iPhonie)…" style="width:100%;border:1px solid #D1D5DB;border-radius:10px;padding:10px;font-size:15px;font-family:inherit;resize:vertical">' + esc(w.text || '') + '</textarea>' +
@@ -1364,11 +1369,12 @@ function scanSugg(q){
 MODALS.scan = function(){
   var m = S.modal, body = '', title = 'Skanowanie';
   if (m.step === 'live'){
-    title = m.fp ? 'Kod dla produktu' : 'Skanuj kod';
+    title = m.fp ? 'Kod dla produktu' : m.sup ? 'Skanuj produkt z dostawy' : 'Skanuj kod';
     body = '<div style="margin:0 16px 12px;border-radius:16px;overflow:hidden;background:#000;position:relative;aspect-ratio:4/3"><video id="sc_video" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video>' +
       '<div aria-hidden="true" style="position:absolute;left:12%;right:12%;top:38%;height:24%;border:3px solid #22C55E;border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.25)"></div></div>' +
-      '<div class="hint" style="padding:0 20px 12px">' + (m.fp && S.products.get(m.fp) ? 'Zeskanuj kod z produktu „' + esc(S.products.get(m.fp).name) + '” – zapamiętam go.' : 'Nakieruj aparat na kod kreskowy – odczytam go sam.') + '</div>' +
-      '<div style="padding:0 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><button class="btn outline" style="font-size:14px" data-a="scanphoto">Zdjęcie kodu</button><button class="btn outline" style="font-size:14px" data-a="scantype">Wpisz cyfry</button></div>';
+      '<div class="hint" style="padding:0 20px 12px">' + (m.fp && S.products.get(m.fp) ? 'Zeskanuj kod z produktu „' + esc(S.products.get(m.fp).name) + '” – zapamiętam go.' : (m.sup ? 'Zeskanuj kod produktu – potem wpiszesz cenę zakupu, rabat i marżę.' + (S.ssc && S.ssc.ids.length ? ' Zapisane w tej dostawie: ' + S.ssc.ids.length + '.' : '') : 'Nakieruj aparat na kod kreskowy – odczytam go sam.')) + '</div>' +
+      '<div style="padding:0 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><button class="btn outline" style="font-size:14px" data-a="scanphoto">Zdjęcie kodu</button><button class="btn outline" style="font-size:14px" data-a="scantype">Wpisz cyfry</button></div>' +
+      (m.sup ? '<div style="padding:10px 16px 0"><button class="btn ghost" style="width:100%" data-a="supmanual">Produkt bez kodu – wpisz ręcznie</button></div>' : '');
   } else if (m.step === 'nolive'){
     title = 'Aparat niedostępny';
     body = '<div class="banner warn">Nie mogę włączyć aparatu na żywo. Zezwól na dostęp do aparatu w Ustawieniach iPhone’a (Safari → Aparat) albo zrób zdjęcie kodu.</div>' +
@@ -1397,9 +1403,119 @@ MODALS.scan = function(){
       '<div style="padding:0 16px;display:flex;flex-direction:column;gap:10px"><button class="btn primary" data-a="scanadd" data-next="1">' + IC.barcode + 'Dodaj i skanuj kolejny</button><button class="btn outline" data-a="scanadd">Dodaj i zakończ</button></div>';
   }
   return '<div class="overlay" data-a="closemodal"><div class="sheet" data-stop="1" role="dialog" aria-label="' + esc(title) + '">' +
-    '<div class="nav"><button class="link" data-a="closemodal">' + (m.fp ? IC.back + 'Produkt' : 'Zamknij') + '</button></div>' +
+    '<div class="nav"><button class="link" data-a="closemodal">' + (m.fp ? IC.back + 'Produkt' : m.sup ? 'Zakończ' : 'Zamknij') + '</button></div>' +
     '<div class="top" style="padding-top:0"><h1 style="font-size:24px">' + esc(title) + '</h1></div>' + body + '</div></div>';
 };
+/* ----- skaner WZ od dostawcy ----- */
+function supModalFor(code, pid){ var p = pid && S.products.get(pid); return {type:'supscan', code:code, pid:pid || null, saleManual:!!(p && p.manualSale)}; }
+function supFocus(){ var i = document.getElementById(S.modal && S.modal.pid ? 'sp_price' : 'sp_name'); if (i){ i.focus(); if (i.select) i.select(); } }
+function supSugg(q){
+  var nq = norm(q); if (nq.length < 2) return '';
+  var list = Array.from(S.products.values()).filter(function(p){ return norm(p.name + ' ' + (p.code || '')).indexOf(nq) >= 0; }).sort(function(a, b){ return a.name.localeCompare(b.name, 'pl'); }).slice(0, 8);
+  if (!list.length) return '<span class="small">Nie ma w cenniku – zapisz jako nowy produkt</span>';
+  return '<span class="small" style="width:100%">To ten produkt? Dotknij:</span>' + list.map(function(p){ return '<button class="chip sm" style="max-width:100%" data-a="supassign" data-id="' + esc(p.id) + '"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(p.name) + ' · WZ ' + fmt(p.price) + '</span></button>'; }).join('');
+}
+function supVals(){
+  var g = function(id){ var e = document.getElementById(id); return e ? parseNum(e.value) : NaN; };
+  var price = g('sp_price'), rab = g('sp_rab'), mar = g('sp_mar');
+  rab = isFinite(rab) ? Math.max(0, Math.min(100, rab)) : 0; mar = isFinite(mar) ? Math.max(0, mar) : 0;
+  var after = price > 0 ? r2(price * (1 - rab / 100)) : null;
+  return {price:price, rab:rab, mar:mar, after:after, auto:after != null ? roundSale(after * (1 + mar / 100)) : null};
+}
+function supRecalc(f){
+  var m = S.modal; if (!m || m.type !== 'supscan') return;
+  if (f === 'sp_sale') m.saleManual = true;
+  if (f === 'sp_rab') m.dRab = true;
+  if (f === 'sp_mar'){ m.dMar = true; m.saleManual = false; }
+  var v = supVals(), a = document.getElementById('sp_after'), s = document.getElementById('sp_sale'), inf = document.getElementById('sp_info');
+  if (a) a.textContent = v.after != null ? zl(v.after) : '–';
+  if (s && !m.saleManual && v.auto != null) s.value = fmt(v.auto);
+  var sale = s ? parseNum(s.value) : NaN;
+  if (inf) inf.innerHTML = (v.after != null && sale > 0) ? (sale < v.after - 0.004 ? '<div class="tag" style="background:#FEE2E2;color:#991B1B">Cena sprzedaży niższa niż zakup – strata ' + zl(r2(v.after - sale)) + ' na sztuce</div>' :
+    '<span class="small" style="white-space:normal">Zarobek ' + zl(r2(sale - v.after)) + ' na sztuce · faktyczna marża ' + fmt0(Math.round((sale / v.after - 1) * 1000) / 10) + '%' + (m.saleManual && v.auto != null && Math.abs(sale - v.auto) >= 0.005 ? ' · cena ręczna (automatyczna ' + zl(v.auto) + ')' : '') + '</span>') : '';
+}
+MODALS.supscan = function(){
+  var m = S.modal, p = m.pid ? S.products.get(m.pid) : null;
+  if (!m.cat) m.cat = p ? p.category : ((S.ssc && S.ssc.lastCat) || (cats()[0] || {}).id);
+  var c = cat(m.cat) || {rabat:0, marza:0}, k = p ? calcP(p) : null;
+  var rab = k ? k.c.rabat : (c.rabat || 0), mar = k ? k.c.marza : (c.marza || 0);
+  var opts = cats().map(function(x){ return '<option value="' + esc(x.id) + '"' + (x.id === m.cat ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
+  var last = p && (p.history || []).length ? p.history[p.history.length - 1] : null;
+  var st = 'height:50px;border:1px solid #D1D5DB;border-radius:10px;padding:0 12px;font-size:20px;font-weight:700;width:100%;background:#fff;outline:none';
+  var lab = function(t, inner){ return '<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#4B5563;min-width:0">' + t + inner + '</label>'; };
+  var head = p ?
+    '<div class="card pad" style="display:flex;flex-direction:column;gap:4px"><div style="font-size:18px;font-weight:700;line-height:1.3">' + esc(p.name) + '</div><div class="small" style="white-space:normal">' + (p.code ? esc(p.code) + ' · ' : '') + (m.code ? 'kod ' + esc(m.code) : 'wpisany ręcznie') + (last ? ' · ostatnio ' + zl(last.price) + ' (' + esc(last.date) + ')' : '') + '</div></div>' :
+    (m.manual ? '<div class="banner info">Wpisz nowy produkt albo wyszukaj go w cenniku, żeby zmienić jego cenę.</div>' : '<div class="banner info">Nowy kod <b>' + esc(m.code || '') + '</b> – dodaj produkt do cennika albo wskaż, który to z cennika.</div>') +
+    '<div class="card"><div class="field"><label for="sp_name">Nazwa produktu *</label><input id="sp_name" autocomplete="off" placeholder="np. Znicz Diament"></div>' +
+    '<div class="field"><label for="sp_wzcode">Kod z WZ dostawcy (opcjonalnie)</label><input id="sp_wzcode" autocomplete="off" autocapitalize="characters" placeholder="np. ZW-08"></div>' +
+    (m.manual ? '<div class="field"><label for="sp_ean">Kod kreskowy (jeśli jest)</label><input id="sp_ean" inputmode="numeric" autocomplete="off" placeholder="cyfry spod kresek"></div>' +
+      '<label class="opt"><input type="checkbox" id="sp_noean" checked><span><b>Produkt bez kodu kreskowego</b> – nie pokazuj go w Do zrobienia</span></label>' : '') +
+    '<div class="field"><label for="sp_q">Albo to produkt, który już masz w cenniku?</label><input id="sp_q" data-f="sp_q" autocomplete="off" placeholder="Szukaj w cenniku"></div><div class="wrap" id="sp_s" style="padding:0 14px 12px"></div></div>';
+  return '<div class="overlay" data-a="closemodal"><div class="sheet" data-stop="1" role="dialog" aria-label="Cena zakupu">' +
+    '<div class="nav"><button class="link" data-a="supfinish">Zakończ' + (S.ssc && S.ssc.ids.length ? ' (' + S.ssc.ids.length + ')' : '') + '</button></div>' +
+    '<div class="top" style="padding-top:0"><h1 style="font-size:24px">' + (p ? 'Cena zakupu' : m.manual ? 'Produkt ręcznie' : 'Nowy produkt') + '</h1></div>' + head +
+    '<div class="card pad" style="display:flex;flex-direction:column;gap:12px">' +
+    lab('Kategoria', '<select id="sp_cat" style="' + st + ';font-size:16px;font-weight:600">' + opts + '</select>') +
+    lab('Cena zakupu z WZ (brutto, zł)', '<input id="sp_price" data-f="sp_price" inputmode="decimal" placeholder="0,00" value="' + (p ? fmt(p.price) : '') + '" style="' + st + '">') +
+    '<div class="grid2">' + lab('Rabat %', '<input id="sp_rab" data-f="sp_rab" inputmode="decimal" value="' + fmt0(rab) + '" style="' + st + '">') + lab('Marża %', '<input id="sp_mar" data-f="sp_mar" inputmode="decimal" value="' + fmt0(mar) + '" style="' + st + '">') + '</div>' +
+    '<div style="display:flex;align-items:center;font-size:15px"><span style="flex:1">Zakup po rabacie</span><b id="sp_after">–</b></div>' +
+    lab('Cena sprzedaży (zł)', '<input id="sp_sale" data-f="sp_sale" inputmode="decimal" enterkeyhint="done" placeholder="0,00" value="' + (k ? fmt(k.sale) : '') + '" style="' + st + ';color:#1D4ED8">') +
+    '<div id="sp_info"></div></div>' +
+    '<div style="padding:0 16px;display:flex;flex-direction:column;gap:10px">' + (m.manual ?
+      '<button class="btn primary" data-a="supsave" data-next="manual">Zapisz i wpisz kolejny</button><button class="btn outline" data-a="supsave" data-next="1">' + IC.barcode + 'Zapisz i skanuj</button>' :
+      '<button class="btn primary" data-a="supsave" data-next="1">' + IC.barcode + 'Zapisz i skanuj kolejny</button><button class="btn outline" data-a="supsave" data-next="manual">Zapisz i wpisz kolejny ręcznie</button>') +
+      '<button class="btn ghost" data-a="supsave">Zapisz i zakończ</button></div>' +
+    '</div></div>';
+};
+async function supSave(next){
+  var m = S.modal, ts = Date.now(), d = today(), v = supVals();
+  var g = function(id){ var e = document.getElementById(id); return e ? String(e.value).trim() : ''; };
+  var old = m.pid ? S.products.get(m.pid) : null;
+  var name = old ? old.name : g('sp_name'), catId = g('sp_cat') || m.cat;
+  if (!name){ toast('Wpisz nazwę produktu'); return; }
+  if (!(v.price > 0)){ toast('Wpisz cenę zakupu z WZ'); return; }
+  var sale = parseNum(g('sp_sale')); if (!(sale > 0)) sale = v.auto;
+  var p;
+  if (old) p = clone(old);
+  else { var wc = g('sp_wzcode'), nid = prodId(wc, name), ex = S.products.get(nid); p = ex ? clone(ex) : {id:nid, code:wc, name:name, history:[], lastWz:'', createdAt:ts}; }
+  p.category = catId;
+  var np = r2(v.price);
+  if (!(p.price > 0)){ p.price = np; p.history = (p.history || []).concat([{date:d, price:np, wz:'skaner'}]); }
+  else if (Math.abs(p.price - np) >= 0.005){ p.lastChange = {from:p.price, to:np, date:d, ts:ts}; p.price = np; p.history = (p.history || []).concat([{date:d, price:np, wz:'skaner'}]).slice(-30); }
+  var c = cat(catId) || {rabat:0, marza:0};
+  delete p.noRabat;
+  if (Math.abs(v.rab - (c.rabat || 0)) < 0.005) delete p.rabat; else p.rabat = v.rab;
+  if (Math.abs(v.mar - (c.marza || 0)) < 0.005) delete p.marza; else p.marza = v.mar;
+  var auto = roundSale(r2(p.price * (1 - v.rab / 100)) * (1 + v.mar / 100));
+  if (sale > 0 && Math.abs(sale - auto) >= 0.005) p.manualSale = r2(sale); else delete p.manualSale;
+  var code0 = String(m.code || (m.manual ? g('sp_ean') : '') || '').replace(/\s+/g, ''), moved = [];
+  var ne = document.getElementById('sp_noean');
+  if (!code0 && m.manual && !old && ne && ne.checked) p.noEan = true;
+  if (code0){
+    S.products.forEach(function(q){ if (q.id !== p.id && (q.ean || []).indexOf(code0) >= 0){ var nq = clone(q); nq.ean = nq.ean.filter(function(x){ return x !== code0; }); S.products.set(nq.id, nq); moved.push(nq); } });
+    p.ean = (p.ean || []).filter(function(x){ return x !== code0; }).concat([code0]); delete p.noEan;
+  }
+  S.settings.codeCats[p.id] = catId;
+  S.products.set(p.id, p);
+  if (S.ssc){ if (S.ssc.ids.indexOf(p.id) < 0) S.ssc.ids.push(p.id); S.ssc.lastCat = catId; }
+  try {
+    for (var i = 0; i < moved.length; i++) await store.saveProduct(moved[i]);
+    await store.saveProduct(p); store.saveSettings().catch(function(){});
+    toast((old ? 'Zapisano: ' : 'Dodano: ') + p.name + ' – sprzedaż ' + zl(calcP(p).sale));
+  } catch(e){ toast('Nie udało się zapisać'); }
+  if (next === 'manual'){ S.modal = Object.assign(supModalFor('', null), {manual:true}); render(); supFocus(); }
+  else if (next){ S.modal = {type:'scan', step:'live', sup:true}; render(); } else supFinish();
+}
+function supFinish(){
+  stopLive();
+  var s = S.ssc; S.ssc = null; S.modal = null;
+  if (s && s.ids.length){
+    var rec = {id:'w_' + rid(), type:'supplier', number:'', date:today(), ts:Date.now(), count:s.ids.length, ids:s.ids.slice(), scanned:true};
+    S.wzs.unshift(rec); store.saveWzRec(rec).catch(function(){});
+    S.wz = null; S.view = 'home'; S.tab = 'all'; S.search = ''; render(); window.scrollTo(0, 0);
+    toast('Zapisano w cenniku: ' + s.ids.length + ' produktów ze skanera');
+  } else render();
+}
 async function decodeBarcode(file){
   var blob = await downscale(file).catch(function(){ return file; });
   var url = URL.createObjectURL(blob), code = null;
@@ -1437,6 +1553,7 @@ async function startLive(){
 function stopLive(){ if (LIVE.reader){ var r = LIVE.reader; LIVE.reader = null; try { r.reset(); } catch(e){} } }
 function scanGot(code){
   if (S.modal && S.modal.fp){ var fp = S.modal.fp, dr = S.modal.draft; setEan(fp, code).then(function(){ S.modal = {type:'product', id:fp, draft:dr}; render(); }); return; }
+  if (S.modal && S.modal.sup){ var sp = findByBarcode(code); S.modal = supModalFor(code, sp ? sp.id : null); render(); supFocus(); return; }
   var p = findByBarcode(code);
   S.modal = p ? {type:'scan', step:'qty', pid:p.id, code:code, qty:1} : {type:'scan', step:'assign', code:code};
   render();
@@ -2301,9 +2418,14 @@ var A = {
   rmimg: function(el){ var i = +el.dataset.i; URL.revokeObjectURL(S.wz.images[i].url); S.wz.images.splice(i, 1); render(); },
   pickcam1: function(){ document.getElementById('fileCam').click(); },
   read: function(){ readWz(); },
-  scanstart: function(){ var m0 = S.modal || {}; S.modal = {type:'scan', step:'live', fp:m0.fp, draft:m0.draft}; render(); },
+  scanstart: function(){ var m0 = S.modal || {}; S.modal = {type:'scan', step:'live', fp:m0.fp, draft:m0.draft, sup:m0.sup}; render(); },
+  supscanstart: function(){ S.ssc = {ids:[], ts:Date.now()}; S.modal = {type:'scan', step:'live', sup:true}; render(); },
+  supassign: function(el){ var mn = S.modal.manual; S.modal = supModalFor(S.modal.code, el.dataset.id); S.modal.manual = mn; render(); supFocus(); },
+  supsave: function(el){ return supSave(el.dataset.next || false); },
+  supmanual: function(){ stopLive(); if (!S.ssc) S.ssc = {ids:[], ts:Date.now()}; S.modal = Object.assign(supModalFor('', null), {manual:true}); render(); supFocus(); },
+  supfinish: function(){ supFinish(); },
   scanphoto: function(){ stopLive(); document.getElementById('fileScan').click(); },
-  scantype: function(){ var m0 = S.modal || {}; S.modal = {type:'scan', step:'type', fp:m0.fp, draft:m0.draft}; render(); var i = document.getElementById('sc_code'); if (i) i.focus(); },
+  scantype: function(){ var m0 = S.modal || {}; S.modal = {type:'scan', step:'type', fp:m0.fp, draft:m0.draft, sup:m0.sup}; render(); var i = document.getElementById('sc_code'); if (i) i.focus(); },
   scancode: function(){ var v = String((document.getElementById('sc_code') || {}).value || '').replace(/\s+/g, ''); if (!v){ toast('Wpisz cyfry kodu'); return; } scanGot(v); },
   scanassign: async function(el){
     var p = clone(S.products.get(el.dataset.id)), code = S.modal.code; if (!p) return;
@@ -2381,6 +2503,7 @@ var A = {
     var ch = computeChanges();
     var prev = {}; (S.wz.changes || []).forEach(function(x){ prev[x.k] = x.choice; });
     ch.forEach(function(x){ if (prev[x.k]) x.choice = prev[x.k]; });
+    if (S.wz.type === 'supplier'){ ch.forEach(function(x){ x.choice = 'new'; }); S.wz.changes = ch; saveWz(); return; }
     S.wz.changes = ch;
     if (ch.length){ S.view = 'changes'; render(); window.scrollTo(0, 0); } else saveWz();
   },
@@ -2401,7 +2524,7 @@ var A = {
     try { await store.saveProduct(p); toast('Usunięto kod ' + v); } catch(e){ toast('Nie udało się zapisać'); }
   },
   mpeanscan: function(){ S.modal = {type:'scan', step:'live', fp:S.modal.id, draft:mpDraft()}; render(); },
-  closemodal: function(el, e){ if (e.target.closest('[data-stop]') && el.classList.contains('overlay')) return; if (S.modal && S.modal.type === 'scan' && S.modal.fp){ S.modal = {type:'product', id:S.modal.fp, draft:S.modal.draft}; render(); return; } S.modal = null; render(); },
+  closemodal: function(el, e){ if (e.target.closest('[data-stop]') && el.classList.contains('overlay')) return; if (S.modal && (S.modal.type === 'supscan' || (S.modal.type === 'scan' && S.modal.sup))){ supFinish(); return; } if (S.modal && S.modal.type === 'scan' && S.modal.fp){ S.modal = {type:'product', id:S.modal.fp, draft:S.modal.draft}; render(); return; } S.modal = null; render(); },
   saveproduct: async function(){
     var p = clone(S.products.get(S.modal.id));
     var nm = document.getElementById('mp_name').value.trim(), pr = parseNum(document.getElementById('mp_price').value);
@@ -2452,6 +2575,7 @@ document.addEventListener('click', function(e){
 });
 document.addEventListener('keydown', function(e){
   if (e.key !== 'Enter' || !S.modal) return;
+  if (S.modal.type === 'supscan' && e.target && /^sp_/.test(e.target.id || '')){ e.preventDefault(); if (e.target.blur) e.target.blur(); if (e.target.id === 'sp_sale') supSave(true); return; }
   if (S.modal.type === 'product' && e.target && e.target.id === 'mp_ean'){ e.preventDefault(); A.mpeanadd(); return; }
   if (S.modal.type === 'product' && e.target && /^mp_/.test(e.target.id || '')){ e.preventDefault(); if (e.target.blur) e.target.blur(); A.saveproduct(); }
   if (S.modal.type === 'scan' && e.target && e.target.id === 'sc_code'){ e.preventDefault(); A.scancode(); return; }
@@ -2463,6 +2587,8 @@ document.addEventListener('keydown', function(e){
 });
 document.addEventListener('input', function(e){
   var t = e.target, f = t.dataset && t.dataset.f; if (!f) return;
+  if (f === 'sp_q'){ var sb = document.getElementById('sp_s'); if (sb) sb.innerHTML = supSugg(t.value); return; }
+  if (f.indexOf('sp_') === 0){ supRecalc(f); return; }
   if (f === 'search'){ S.search = t.value; var l = document.getElementById('list'); if (l) l.innerHTML = listHtml(); return; }
   if (f === 'clsearch'){ S.clsearch = t.value; var cl = document.getElementById('clist'); if (cl){ var tmp = document.createElement('div'); tmp.innerHTML = VIEWS.clients(); cl.innerHTML = tmp.querySelector('#clist').innerHTML; } return; }
   if (f === 'csearch'){ S.csearch = t.value; var cp = document.getElementById('cplist'); if (cp) cp.innerHTML = clientListHtml(S.clients.get(S.clientId)); return; }
@@ -2509,6 +2635,13 @@ document.addEventListener('input', function(e){
 });
 document.addEventListener('change', async function(e){
   var t = e.target;
+  if (t.id === 'sp_cat' && S.modal && S.modal.type === 'supscan'){
+    var c1 = cat(t.value) || {}, r1 = document.getElementById('sp_rab'), m1 = document.getElementById('sp_mar');
+    S.modal.cat = t.value;
+    if (r1 && !S.modal.dRab) r1.value = fmt0(c1.rabat || 0);
+    if (m1 && !S.modal.dMar){ m1.value = fmt0(c1.marza || 0); S.modal.saleManual = false; }
+    supRecalc(''); return;
+  }
   if (t.id === 'mp_noean' && S.modal && S.modal.type === 'product'){
     var d0 = mpDraft(), p0 = clone(S.products.get(S.modal.id)), on = t.checked; if (!p0) return;
     if (on) p0.noEan = true; else delete p0.noEan;
@@ -2525,10 +2658,10 @@ document.addEventListener('change', async function(e){
     return;
   }
   if (t.id === 'fileScan'){
-    var sm0 = S.modal || {}, sf = t.files && t.files[0]; t.value = ''; if (!sf || (!S.wz && !sm0.fp)) return;
-    S.modal = {type:'scan', step:'busy', fp:sm0.fp, draft:sm0.draft}; render();
+    var sm0 = S.modal || {}, sf = t.files && t.files[0]; t.value = ''; if (!sf || (!S.wz && !sm0.fp && !sm0.sup)) return;
+    S.modal = {type:'scan', step:'busy', fp:sm0.fp, draft:sm0.draft, sup:sm0.sup}; render();
     var code = await decodeBarcode(sf);
-    if (code) scanGot(code); else { S.modal = {type:'scan', step:'fail', fp:sm0.fp, draft:sm0.draft}; render(); }
+    if (code) scanGot(code); else { S.modal = {type:'scan', step:'fail', fp:sm0.fp, draft:sm0.draft, sup:sm0.sup}; render(); }
     return;
   }
   if (t.id === 'fileBackup'){
