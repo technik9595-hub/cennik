@@ -362,8 +362,17 @@ var SCAN_BARS = (function(){
   w.forEach(function(v, i){ r += '<rect x="' + x + '" y="0" width="' + v + '" height="48"/>'; x += v + (i % 3 === 0 ? 4 : 4 + (i % 2) * 2); });
   return '<svg viewBox="0 0 ' + x + ' 48" preserveAspectRatio="none" aria-hidden="true"><g fill="#fff">' + r + '</g></svg>';
 })();
+function lastDataTs(){
+  var m = 0, up = function(v){ v = +v || 0; if (v > m && v <= Date.now() + 6e4) m = v; };
+  S.wzs.forEach(function(w){ up(w.ts); (w.payments || []).forEach(function(p){ up(p.ts); }); });
+  S.products.forEach(function(p){ up(p.createdAt); if (p.lastChange) up(p.lastChange.ts); });
+  S.clients.forEach(function(c){ up(c.createdAt); Object.keys(c.prices || {}).forEach(function(k){ var x = c.prices[k]; if (x && x.lastChange) up(x.lastChange.ts); }); });
+  up(S.settings && S.settings.lastBackup);
+  return m;
+}
 function lastSaveTxt(){
-  var t = S.lastSave; if (!t) return '';
+  if (!S.lastSave){ var g = lastDataTs(); if (g){ S.lastSave = g; try { localStorage.setItem('cennikwz2:lastSave', String(g)); } catch(e){} } }
+  var t = S.lastSave; if (!t) return 'Ostatni zapis<br>–';
   var d = new Date(t), n = new Date(), hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
   var dd = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
   return 'Ostatni zapis<br>' + (dd === 0 ? 'dziś' : dd === 1 ? 'wczoraj' : pad(d.getDate()) + '.' + pad(d.getMonth() + 1)) + ', ' + hm;
@@ -2825,7 +2834,35 @@ async function start(){
   render();
 }
 start();
-if ('serviceWorker' in navigator && location.protocol === 'https:'){ try { navigator.serviceWorker.register('sw.js').catch(function(){}); } catch(e){} }
+function showUpdate(w){
+  if (!w || document.getElementById('upd')) return;
+  var d = document.createElement('div'); d.id = 'upd'; d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-label', 'Nowa wersja aplikacji');
+  d.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:60;max-width:536px;margin:0 auto;background:#111827;color:#fff;border-radius:16px;padding:14px;box-shadow:0 8px 24px rgba(0,0,0,.25);display:flex;flex-direction:column;gap:12px;animation:sheetup .32s cubic-bezier(.2,.8,.2,1)';
+  d.innerHTML = '<div style="display:flex;gap:12px;align-items:center"><span style="width:36px;height:36px;border-radius:10px;background:#1D4ED8;display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 4v5h-5"/></svg></span>' +
+    '<div style="min-width:0"><div style="font-size:15px;font-weight:700">Nowa wersja aplikacji</div><div style="font-size:12px;color:#D1D5DB;line-height:1.35">Twoje dane zostaną. Po aktualizacji aplikacja dalej działa bez internetu.</div></div></div>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button id="upd_no" style="min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;font-size:15px;font-weight:600">Anuluj</button>' +
+    '<button id="upd_ok" style="min-height:44px;border-radius:12px;border:none;background:#fff;color:#111827;font-size:15px;font-weight:700">Zaktualizuj</button></div>';
+  document.body.appendChild(d);
+  document.getElementById('upd_no').onclick = function(){ d.remove(); };
+  document.getElementById('upd_ok').onclick = function(){ this.textContent = 'Aktualizuję…'; this.disabled = true; if (store._t) store.flush(); w.postMessage({type:'SKIP_WAITING'}); setTimeout(function(){ location.reload(); }, 4000); };
+}
+if ('serviceWorker' in navigator && location.protocol === 'https:'){
+  try {
+    var hadCtrl = !!navigator.serviceWorker.controller, reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function(){ if (!hadCtrl){ hadCtrl = true; return; } if (reloading) return; reloading = true; location.reload(); });
+    navigator.serviceWorker.register('sw.js').then(function(reg){
+      var watch = function(w){
+        if (!w) return;
+        var chk = function(){ if (w.state === 'installed' && navigator.serviceWorker.controller) showUpdate(w); };
+        chk(); w.addEventListener('statechange', chk);
+      };
+      if (reg.waiting && navigator.serviceWorker.controller) showUpdate(reg.waiting);
+      watch(reg.installing);
+      reg.addEventListener('updatefound', function(){ watch(reg.installing); });
+      document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible') reg.update().catch(function(){}); });
+    }).catch(function(){});
+  } catch(e){}
+}
 </script>
 </body>
 </html>
