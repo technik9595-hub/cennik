@@ -1,5 +1,5 @@
 /* Cennik WZ 2 – praca offline. Zmień VERSION przy każdej aktualizacji plików. */
-const VERSION = 'cwz2-v6';
+const VERSION = 'cwz2-v9';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 const LIBS = [
   'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js',
