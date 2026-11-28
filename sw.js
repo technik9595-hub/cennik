@@ -1,5 +1,5 @@
 /* Cennik WZ 2 – praca offline. Zmień VERSION przy każdej aktualizacji plików – aplikacja zapyta: Zaktualizuj / Anuluj. */
-const VERSION = 'cwz2-v13';
+const VERSION = 'cwz2-v15';
 const LEGACY = ['cwz2-v1', 'cwz2-v2', 'cwz2-v3', 'cwz2-v4', 'cwz2-v5', 'cwz2-v6', 'cwz2-v7', 'cwz2-v8', 'cwz2-v9'];
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 const LIBS = [

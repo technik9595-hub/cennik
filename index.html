@@ -215,7 +215,7 @@ var IC = {
 var S = {
   view:'loading', tab:'all', search:'', settings:defaultSettings(), products:new Map(),
   clients:new Map(), wzs:[], cview:'ceny', smetric:'profit', speriod:'month', pperiod:'day', ffilter:'due', fclient:null, clientId:null, ctab:'all', csearch:'', clsearch:'', lastType:'client',
-  wz:null, modal:null, toast:null, error:null, saving:null
+  wz:null, orders:[], ord:null, modal:null, toast:null, error:null, saving:null
 };
 var app = document.getElementById('app');
 
@@ -345,6 +345,7 @@ var store = {
       S.products = new Map(Object.entries(raw.products || {}));
       S.clients = new Map(Object.entries(raw.clients || {}));
       S.wzs = raw.wzs || [];
+      S.orders = raw.orders || [];
     }
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(function(ok){ S.persisted = ok; }); } catch(e){}
     if (!S.settings.codeCats) S.settings.codeCats = {};
@@ -360,7 +361,7 @@ var store = {
   },
   snapshot: function(){
     var o = {}, c = {}; S.products.forEach(function(p, k){ o[k] = p; }); S.clients.forEach(function(v, k){ c[k] = v; });
-    return JSON.parse(JSON.stringify({settings:S.settings, products:o, clients:c, wzs:S.wzs}));
+    return JSON.parse(JSON.stringify({settings:S.settings, products:o, clients:c, wzs:S.wzs, orders:S.orders}));
   },
   flush: function(){
     clearTimeout(this._t); this._t = null;
@@ -768,6 +769,13 @@ function todoItems(){
   var below = [], lim = Date.now() - 30 * 864e5;
   S.wzs.forEach(function(w){ if (w.type === 'client' && Array.isArray(w.items) && (w.ts || 0) >= lim) w.items.forEach(function(i){ if (i.cost != null && i.price < i.cost - 0.004) below.push({w:w, i:i}); }); });
   if (below.length){ var f0 = below[0], cl = S.clients.get(f0.w.client); list.push({n:below.length, title:'Sprzedaż poniżej zakupu', sub:f0.i.name + (cl ? ' u klienta ' + cl.name : '') + (below.length > 1 ? ' i inne' : ''), action:'Sprawdź', a:'todobelow', id:f0.w.id, bg:'#FEE2E2', fg:'#B91C1C'}); }
+  (S.orders || []).slice().sort(function(a, b){ return (pdate(a.date) || 0) - (pdate(b.date) || 0); }).forEach(function(o){
+    var n = daysUntil(o.date); if (n > 2) return;
+    var dn = pdate(o.date) ? DNI[pdate(o.date).getDay()] : '';
+    var it = {n: n <= 0 ? '!' : n, title: n < 0 ? 'Zamówienie spóźnione (' + o.date.slice(0, 5) + ')' : n === 0 ? 'Zamówienie na dziś' : n === 1 ? 'Zamówienie na jutro' : 'Zamówienie za ' + n + ' dni (' + dn + ')',
+      sub: ordClientName(o) + ' · ' + (o.items || []).length + ' poz. · ' + zl(ordTotal(o)), a:'ordtodo', id:o.id, color: n <= 0 ? 'rose' : 'blue'};
+    if (n <= 0) list.unshift(it); else list.push(it);
+  });
   var ne = noEanList().length;
   if (ne) list.push({n:ne, title:'Produkty bez kodu kreskowego', sub:'Zeskanuj kod albo oznacz „bez kodu”', action:'Uzupełnij', a:'todoean', bg:'#EEF2FF', fg:'#4338CA'});
   var lb = S.settings.lastBackup || 0;
@@ -879,13 +887,13 @@ VIEWS.panel = function(){
       '<button class="pact" data-a="newwz" data-type="supplier" style="background:#7C3AED;padding:14px;min-height:100px;display:flex;flex-direction:column;justify-content:space-between;gap:10px"><span class="bub" style="right:-18px;bottom:-26px;width:80px;height:80px"></span>' +
         icBox(svgI('M1 3h15v13H1zM16 8h4l3 3v5h-7zM5.5 16.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM18.5 16.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4z'), 40) +
         '<span><span style="display:block;font-size:15px;font-weight:700">WZ dostawcy</span><span style="display:block;font-size:12px;color:#EDE9FE">skaner dostawy</span></span></button>' +
-    '</div></div>';
+    '</div>' + ordTile() + '</div>';
   var TC = {rose:['#FCE7F3', '#DB2777', '#831843', '#9D174D'], violet:['#EDE9FE', '#7C3AED', '#4C1D95', '#5B21B6'], indigo:['#E0E7FF', '#4F46E5', '#312E81', '#3730A3'], blue:['#DBEAFE', '#2563EB', '#1E3A8A', '#1E40AF']};
   var TM = {todolate:['rose', 'WZ po terminie'], todobelow:['rose', 'Sprzedaż poniżej zakupu'], todofill:['violet', 'Bez ceny zakupu'], todocennik:['violet', 'Bez ceny zakupu'], todoean:['indigo', 'Bez kodu kreskowego'], backupremind:['blue', 'Zrób kopię zapasową']};
   var todo = todoItems();
   var todoHtml = '<div class="listhead" style="padding-top:18px"><span class="label">Do zrobienia</span></div><div style="padding:0 16px;display:flex;flex-direction:column;gap:8px">' +
     (todo.length ? todo.map(function(d){
-      var tm = TM[d.a] || ['blue', d.title], c = TC[tm[0]], late = d.a === 'todolate';
+      var tm = TM[d.a] || [d.color || 'blue', d.title], c = TC[tm[0]], late = d.a === 'todolate';
       return '<button class="ptodo' + (late ? ' pulse-red' : '') + '" data-a="' + d.a + '"' + (d.id ? ' data-id="' + esc(d.id) + '"' : '') + ' style="background:' + c[0] + '">' +
         '<span style="width:34px;height:34px;border-radius:11px;background:' + c[1] + ';color:#fff;font-weight:700;font-size:' + (String(d.n).length > 1 ? 13 : 15) + 'px;display:flex;align-items:center;justify-content:center;flex-shrink:0">' + esc(d.n) + '</span>' +
         '<span style="flex:1;min-width:0"><span style="display:block;font-size:14px;font-weight:700;color:' + c[2] + '">' + esc(tm[1]) + '</span><span style="display:block;font-size:12px;color:' + c[3] + ';overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(d.sub) + '</span></span>' +
@@ -938,8 +946,8 @@ VIEWS.firmahub = function(){
 };
 function tabBar(){
   var v = S.view;
-  if (['panel', 'firmahub', 'firma', 'firmaclient', 'stats', 'clients', 'client', 'home', 'missing', 'noean'].indexOf(v) < 0) return '';
-  var on = v === 'panel' ? 'p' : (['firmahub', 'firma', 'firmaclient', 'stats', 'missing'].indexOf(v) >= 0 ? 'f' : (v === 'clients' || v === 'client') ? 'k' : v === 'home' ? 'c' : '');
+  if (['panel', 'firmahub', 'firma', 'firmaclient', 'stats', 'clients', 'client', 'home', 'missing', 'noean', 'orders'].indexOf(v) < 0) return '';
+  var on = (v === 'panel' || v === 'orders') ? 'p' : (['firmahub', 'firma', 'firmaclient', 'stats', 'missing'].indexOf(v) >= 0 ? 'f' : (v === 'clients' || v === 'client') ? 'k' : v === 'home' ? 'c' : '');
   var ic = function(d, act){ return '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>'; };
   var b = function(k, id, label, d){ return '<button class="' + (on === k ? 'on' : '') + '" data-a="section" data-id="' + id + '"' + (on === k ? ' aria-current="page"' : '') + '>' + ic(d) + label + '</button>'; };
   return '<nav class="tabbar" aria-label="Menu"><div class="in">' +
@@ -950,6 +958,137 @@ function tabBar(){
     b('c', 'home', 'Cennik', 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5') +
     '</div></nav>';
 }
+/* ===== Zamówienia od klientów ===== */
+function daysUntil(ds){ var d = pdate(ds); if (!d) return 99; var t = new Date(); t = new Date(t.getFullYear(), t.getMonth(), t.getDate()); return Math.round((d - t) / 864e5); }
+function ordClientName(o){ var c = o.clientId && S.clients.get(o.clientId); return c ? c.name : (o.clientName || 'Bez klienta'); }
+function ordTotal(o){ var t = 0; (o.items || []).forEach(function(i){ t += (i.qty || 0) * (i.price || 0); }); return r2(t); }
+function ordPriceFor(p, cid){ var c = cid && S.clients.get(cid), cp = c && c.prices ? c.prices[p.id] : null; return cp && cp.price > 0 ? {price:cp.price, src:'client', date:cp.date || ''} : {price:calcP(p).sale, src:'cennik'}; }
+function ordReprice(){
+  var n = 0; if (!S.ord) return 0;
+  S.ord.items.forEach(function(i){ if (!i.pid || (i.priceSrc !== 'client' && i.priceSrc !== 'cennik')) return; var p = S.products.get(i.pid); if (!p) return; var wp = ordPriceFor(p, S.ord.clientId); if (Math.abs((i.price || 0) - wp.price) >= 0.005) n++; i.price = wp.price; i.priceSrc = wp.src; });
+  return n;
+}
+function ordDayLabel(ds){
+  var d = pdate(ds), n = daysUntil(ds); if (!d) return ds;
+  var nm = DNI[d.getDay()]; nm = nm.charAt(0).toUpperCase() + nm.slice(1);
+  return nm + ' ' + pad(d.getDate()) + '.' + pad(d.getMonth() + 1) + (n === 0 ? ' · dziś' : n === 1 ? ' · jutro' : n < 0 ? ' · spóźnione' : ' · za ' + n + ' dni');
+}
+function ordTile(){
+  var tot = S.orders.length, a = 0, b = 0, c = 0;
+  S.orders.forEach(function(o){ var n = daysUntil(o.date); if (n <= 0) a++; else if (n === 1) b++; else if (n === 2) c++; });
+  var chip = function(t){ return '<span style="background:rgba(255,255,255,.18);border-radius:14px;padding:5px 10px;font-size:12px;font-weight:700">' + t + '</span>'; };
+  var chips = (a ? chip(a + ' na dziś') : '') + (b ? chip(b + ' na jutro') : '') + (c ? chip(c + ' za 2 dni') : '');
+  return '<button class="pact" data-a="section" data-id="orders" style="width:100%;margin-top:10px;background:#2563EB;padding:14px;display:block"><span class="bub" style="right:-24px;bottom:-40px;width:120px;height:120px"></span>' +
+    '<span style="display:flex;align-items:center;gap:12px"><span style="width:44px;height:44px;border-radius:12px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6a1 1 0 0 1 1 1v1H8V4a1 1 0 0 1 1-1zM8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 12l2 2 4-4"/></svg></span>' +
+    '<span style="flex:1;min-width:0"><span style="display:block;font-size:17px;font-weight:700">Zamówienia</span><span style="display:block;font-size:12px;color:#DBEAFE">od klientów</span></span>' +
+    (tot ? '<span style="background:#fff;color:#1E3A8A;border-radius:12px;min-width:30px;height:30px;padding:0 8px;display:flex;align-items:center;justify-content:center;font-weight:800">' + tot + '</span>' : '<span style="font-size:22px;color:#BFDBFE">›</span>') + '</span>' +
+    (chips ? '<span style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">' + chips + '</span>' : '') + '</button>';
+}
+function ordMatches(o, nq){
+  if (!nq) return true;
+  if (norm(ordClientName(o) + ' ' + (o.note || '')).indexOf(nq) >= 0) return true;
+  return (o.items || []).some(function(i){ return norm(i.name + ' ' + (i.note || '')).indexOf(nq) >= 0; });
+}
+VIEWS.orders = function(){
+  var nq = norm(S.osearch || '');
+  var list = S.orders.filter(function(o){ return ordMatches(o, nq); }).slice().sort(function(a, b){ return (pdate(a.date) || 0) - (pdate(b.date) || 0) || (a.createdAt || 0) - (b.createdAt || 0); });
+  var groups = [], by = {}, RC = ['#2563EB', '#4F46E5', '#7C3AED'];
+  list.forEach(function(o){ if (!by[o.date]){ by[o.date] = []; groups.push(o.date); } by[o.date].push(o); });
+  var html = groups.map(function(ds){
+    var late = daysUntil(ds) < 0;
+    return '<div class="listhead" style="padding-top:4px"><span class="label" style="' + (late ? 'color:#BE185D' : '') + '">' + esc(ordDayLabel(ds)) + '</span></div><div class="card" style="border-radius:16px;overflow:hidden">' +
+      by[ds].map(function(o){
+        var nm = ordClientName(o), ini = norm(nm).replace(/[^a-z]/g, '').slice(0, 2).toUpperCase() || 'ZA', hc = 0;
+        for (var i = 0; i < nm.length; i++) hc = (hc + nm.charCodeAt(i)) % 3;
+        return '<button class="prow" data-a="ordopen" data-id="' + esc(o.id) + '"><span style="width:38px;height:38px;border-radius:12px;background:' + RC[hc] + ';color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">' + esc(ini) + '</span>' +
+          '<span style="flex:1;min-width:0"><span class="pname" style="display:block;font-weight:600">' + esc(nm) + '</span><span class="pmeta" style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + (o.items || []).length + ' poz. · ' + zl(ordTotal(o)) + (o.note ? ' · ' + esc(o.note) : '') + '</span>' +
+          (nq ? (o.items || []).filter(function(i){ return norm(i.name + ' ' + (i.note || '')).indexOf(nq) >= 0; }).slice(0, 3).map(function(i){ return '<span style="display:inline-block;margin:4px 4px 0 0;font-size:12px;font-weight:600;color:#1E40AF;background:#DBEAFE;border-radius:8px;padding:2px 8px">' + esc(i.name) + ' × ' + fmt0(i.qty) + (i.note ? ' · ' + esc(i.note) : '') + '</span>'; }).join('') : '') + '</span>' + IC.chev + '</button>';
+      }).join('') + '</div>';
+  }).join('');
+  return '<div class="nav"><button class="link" data-a="section" data-id="panel">' + IC.back + 'Panel</button><button class="link b" data-a="ordnew">+ Nowe</button></div>' +
+    '<div class="top" style="padding-top:4px"><h1>Zamówienia</h1><div class="sub">' + (list.length ? list.length + ' ' + (list.length === 1 ? 'zamówienie' : (list.length % 10 >= 2 && list.length % 10 <= 4 && (list.length % 100 < 10 || list.length % 100 >= 20) ? 'zamówienia' : 'zamówień')) + ' od klientów' : 'Zapisuj, co klienci zamawiają i na kiedy.') + '</div></div>' +
+    (S.orders.length ? '<label class="search"><span class="vh">Szukaj w zamówieniach</span>' + IC.search + '<input data-f="osearch" type="search" placeholder="Szukaj produktu albo klienta" value="' + esc(S.osearch || '') + '" autocomplete="off"></label>' : '') +
+    '<div id="olist">' + (html || (S.orders.length ? '<div class="card"><div class="empty">Nic nie znalazłem w zamówieniach.</div></div>' : '<div class="card"><div class="empty">Nie masz zamówień.<br>Dotknij „+ Nowe”, żeby zapisać pierwsze.</div></div>')) + '</div>' +
+    '<div style="padding:12px 16px 0"><button class="btn primary" style="width:100%;background:#2563EB" data-a="ordnew">+ Nowe zamówienie</button></div>';
+};
+function ordClientSugg(q){
+  var nq = norm(q), cur = S.ord && S.ord.clientId;
+  var list = clientList().filter(function(c){ return c.id !== cur && (!nq || norm(c.name + ' ' + (c.town || '')).indexOf(nq) >= 0); }).slice(0, 8);
+  if (!list.length) return q && q.trim() ? '<span class="small" style="white-space:normal">Nowy klient – dodam go przy zapisie WZ</span>' : '';
+  return '<span class="small" style="width:100%">' + (nq ? 'Pasujący klienci:' : 'Twoi klienci:') + '</span>' + list.map(function(c){ return '<button class="chip sm" data-a="ordpickclient" data-id="' + esc(c.id) + '">' + esc(c.name) + '</button>'; }).join('');
+}
+function ordSugg(q){
+  var nq = norm(q); if (nq.length < 2) return '';
+  var list = Array.from(S.products.values()).filter(function(p){ return norm(p.name + ' ' + (p.code || '') + ' ' + (p.ean || []).join(' ')).indexOf(nq) >= 0; })
+    .sort(function(a, b){ var sa = norm(a.name).indexOf(nq) === 0 ? 0 : 1, sb = norm(b.name).indexOf(nq) === 0 ? 0 : 1; return (sa - sb) || a.name.localeCompare(b.name, 'pl'); }).slice(0, 10);
+  var cid = S.ord && S.ord.clientId;
+  var h = list.map(function(p){ var k = cat(p.category), wp = ordPriceFor(p, cid); return '<button class="chip sm" style="max-width:100%" data-a="ordpickp" data-id="' + esc(p.id) + '"><span class="dot" style="background:' + (k ? col(k).dot : '#9CA3AF') + '"></span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(p.name) + ' · ' + fmt(wp.price) + '</span></button>'; }).join('');
+  if (!list.some(function(p){ return norm(p.name) === nq; })) h += '<button class="chip sm" data-a="ordfree" style="border-style:dashed">+ Dodaj „' + esc(String(q).trim()) + '” (spoza cennika)</button>';
+  return h;
+}
+VIEWS.orderedit = function(){
+  var o = S.ord; if (!o){ S.view = 'orders'; return VIEWS.orders(); }
+  var cval = o.clientId && S.clients.get(o.clientId) ? S.clients.get(o.clientId).name : (o.clientName || '');
+  var pd = pdate(o.date), iso = pd ? pd.getFullYear() + '-' + pad(pd.getMonth() + 1) + '-' + pad(pd.getDate()) : '', dn = daysUntil(o.date);
+  var dchip = function(n, label){ return '<button class="chip sm' + (dn === n ? ' sel' : '') + '" data-a="orddate" data-d="' + n + '">' + label + '</button>'; };
+  var rows = o.items.map(function(i){
+    var inSt = 'height:38px;border:1px solid #D1D5DB;border-radius:8px;font-size:16px;font-weight:700;text-align:center;background:#fff;outline:none';
+    return '<div style="padding:12px 14px;border-bottom:1px solid #EEF0F3;display:flex;flex-direction:column;gap:6px">' +
+      '<div style="display:flex;align-items:center;gap:8px"><span style="flex:1;min-width:0;font-size:15px;font-weight:600">' + esc(i.name) + (i.pid ? (i.priceSrc === 'client' ? ' <span class="small" style="color:#1E40AF">· cena klienta</span>' : '') : ' <span class="small">· spoza cennika</span>') + '</span>' +
+      '<button class="icon gray" style="width:32px;height:32px" data-a="ordrm" data-k="' + i.k + '" aria-label="Usuń pozycję">' + IC.x + '</button></div>' +
+      '<div style="display:flex;align-items:center;gap:6px"><input data-f="oqty" data-k="' + i.k + '" inputmode="decimal" aria-label="Ilość" value="' + fmt0(i.qty) + '" style="width:64px;' + inSt + '"><span class="small">szt. ×</span>' +
+      '<input data-f="oprice" data-k="' + i.k + '" inputmode="decimal" aria-label="Cena" value="' + fmt(i.price) + '" style="width:88px;' + inSt + '"><span class="small">zł</span></div>' +
+      '<input data-f="onote" data-k="' + i.k + '" value="' + esc(i.note || '') + '" placeholder="+ notatka (np. kolor)" aria-label="Notatka do produktu" style="height:34px;border:1px dashed #C4B5FD;border-radius:8px;padding:0 10px;font-size:13px;color:#5B21B6;background:#FAF7FF;outline:none"></div>';
+  }).join('');
+  return '<div class="nav"><button class="link" data-a="ordcancel">' + IC.back + 'Anuluj</button><button class="link b" data-a="ordsave">Zapisz</button></div>' +
+    '<div class="top" style="padding-top:4px"><h1>' + (o.id ? 'Edytuj zamówienie' : 'Nowe zamówienie') + '</h1></div>' +
+    '<div class="card"><div class="field"><label for="oc_in">Klient</label><input id="oc_in" data-f="ordclient" value="' + esc(cval) + '" placeholder="Wpisz lub wybierz klienta" autocomplete="off" autocapitalize="words"><div class="wrap" id="oc_s">' + ordClientSugg(o.clientId ? '' : cval) + '</div></div>' +
+    '<div class="field"><label for="od_date">Na kiedy</label><div class="wrap">' + dchip(1, 'Jutro') + dchip(2, 'Pojutrze') + dchip(7, 'Za tydzień') + '</div><input id="od_date" type="date" value="' + iso + '"><span class="small">' + esc(ordDayLabel(o.date)) + '</span></div></div>' +
+    '<div class="listhead"><span class="label">Produkty</span><span class="label">' + o.items.length + ' poz.</span></div>' +
+    '<div class="card">' + (rows || '<div class="empty" style="padding:24px">Dodaj produkty skanerem albo z cennika.</div>') + '</div>' +
+    '<div class="card"><div class="field"><label for="on_q">Dodaj produkt</label><div style="display:flex;gap:8px">' +
+      '<input id="on_q" data-f="oname" value="' + esc(S.ordq || '') + '" placeholder="Wpisz nazwę, np. diament" autocomplete="off" style="flex:1;min-width:0">' +
+      '<button class="btn primary" style="flex:0 0 auto;min-height:44px;font-size:15px;padding:0 14px;background:#2563EB" data-a="ordscan" aria-label="Skanuj kod">' + IC.barcode + 'Skanuj</button></div>' +
+      '<div class="wrap" id="on_s">' + ordSugg(S.ordq || '') + '</div><span class="small" style="white-space:normal">Cena: ostatnia cena tego klienta, a gdy jej nie ma – cena z cennika.</span></div></div>' +
+    '<div class="card" style="margin-top:12px"><div class="field"><label for="on_txt">Notatka do zamówienia</label><textarea id="on_txt" data-f="onotes" rows="2" placeholder="np. dowieźć przed 10" style="border:1px solid #D1D5DB;border-radius:10px;padding:10px;font-size:15px;font-family:inherit;resize:vertical">' + esc(o.note || '') + '</textarea></div></div>' +
+    '<div class="sub" style="padding:4px 20px 0;text-align:right">Razem: <b id="ord_tot" style="color:#111827">' + zl(ordTotal(o)) + '</b></div>' +
+    '<div class="bottombar"><div class="in"><button class="btn primary" data-a="ordsave">Zapisz zamówienie</button></div></div>';
+};
+MODALS.ordview = function(){
+  var o = S.orders.filter(function(x){ return x.id === S.modal.id; })[0]; if (!o) return '';
+  var rows = (o.items || []).map(function(i){ return '<div class="prev" style="align-items:flex-start"><span style="flex:1;min-width:0"><span style="display:block;font-weight:600">' + esc(i.name) + '</span><span class="small" style="white-space:normal">' + fmt0(i.qty) + ' szt. × ' + fmt(i.price) + ' zł</span>' + (i.note ? '<span style="display:inline-block;margin-top:5px;font-size:12px;font-weight:600;color:#5B21B6;background:#EDE9FE;border-radius:8px;padding:3px 8px">✎ ' + esc(i.note) + '</span>' : '') + '</span><b style="white-space:nowrap">' + fmt(r2((i.qty || 0) * (i.price || 0))) + '</b></div>'; }).join('');
+  var made = o.createdAt ? new Date(o.createdAt) : null;
+  return '<div class="overlay" data-a="closemodal"><div class="sheet" data-stop="1" role="dialog" aria-label="Zamówienie">' +
+    '<div class="nav"><button class="link" data-a="closemodal">Zamknij</button><button class="link b" data-a="ordedit">Edytuj</button></div>' +
+    '<div class="top" style="padding-top:0"><div class="sub" style="margin:0 0 4px">na ' + esc(ordDayLabel(o.date).toLowerCase()) + (made ? ' · przyjęte ' + pad(made.getDate()) + '.' + pad(made.getMonth() + 1) : '') + '</div><h1 style="font-size:24px">' + esc(ordClientName(o)) + '</h1><div class="sub">' + (o.items || []).length + ' poz. · razem ' + zl(ordTotal(o)) + '</div></div>' +
+    '<div class="card">' + (rows || '<div class="empty">Brak produktów</div>') + '</div>' +
+    (o.note ? '<div class="card pad small" style="white-space:normal;font-size:14px;color:#374151">Notatka: ' + esc(o.note) + '</div>' : '') +
+    '<div style="padding:0 16px;display:flex;flex-direction:column;gap:10px"><button class="btn primary" style="background:#1E3A8A" data-a="ordwz">Zrób WZ z zamówienia ›</button>' +
+    '<button class="btn danger" data-a="orddel">' + (S.modal.confirm ? 'Na pewno usunąć zamówienie?' : 'Usuń zamówienie') + '</button></div></div></div>';
+};
+MODALS.ordpick = function(){
+  var m = S.modal;
+  return '<div class="overlay" data-a="closemodal"><div class="sheet" data-stop="1" role="dialog" aria-label="Dodaj produkt">' +
+    '<div class="nav"><button class="link" data-a="closemodal">Zamknij</button></div>' +
+    '<div class="top" style="padding-top:0"><h1 style="font-size:24px">' + (m.code ? 'Nieznany kod' : 'Dodaj produkt') + '</h1></div>' +
+    (m.code ? '<div class="banner info">Kodu <b>' + esc(m.code) + '</b> nie ma w cenniku. Wyszukaj produkt – zapamiętam kod – albo dodaj spoza cennika.</div>' : '') +
+    '<div class="card"><div class="field"><label for="op_q">Nazwa produktu</label><input id="op_q" data-f="opq" value="' + esc(m.q || '') + '" placeholder="np. diament" autocomplete="off"></div><div class="wrap" id="op_s" style="padding:4px 14px 14px">' + ordSugg(m.q || '') + '</div></div></div></div>';
+};
+MODALS.ordqty = function(){
+  var m = S.modal, p = m.pid ? S.products.get(m.pid) : null, name = p ? p.name : m.free; if (!name) return '';
+  var cid = S.ord && S.ord.clientId, c = cid && S.clients.get(cid), wp = p ? ordPriceFor(p, cid) : null;
+  var info = p ? (wp.src === 'client' ? 'Cena dla ' + esc(c.name) + (wp.date ? ' (ost. ' + esc(wp.date) + ')' : '') : 'Cena z cennika' + (c ? ' – ' + esc(c.name) + ' nie ma jeszcze tej ceny' : '')) + ': <b style="color:#111827">' + zl(wp.price) + '</b>' : 'Produkt spoza cennika – wpisz cenę';
+  return '<div class="overlay" data-a="closemodal"><div class="sheet" data-stop="1" role="dialog" aria-label="Ilość">' +
+    '<div class="nav"><button class="link" data-a="closemodal">Zamknij</button></div>' +
+    '<div class="top" style="padding-top:0"><h1 style="font-size:22px">' + esc(name) + '</h1><div class="sub">' + info + '</div></div>' +
+    '<div class="card"><div class="field"><label for="oq_qty">Ilość (szt.)</label><div style="display:flex;gap:8px;align-items:center">' +
+    '<button class="btn outline" style="flex:0 0 56px;min-height:52px;font-size:24px" data-a="ordqtyd" data-v="-1" aria-label="Mniej">−</button>' +
+    '<input id="oq_qty" inputmode="decimal" enterkeyhint="done" value="1" style="flex:1;text-align:center;font-size:26px;font-weight:700;height:52px">' +
+    '<button class="btn outline" style="flex:0 0 56px;min-height:52px;font-size:24px" data-a="ordqtyd" data-v="1" aria-label="Więcej">+</button></div></div>' +
+    '<div class="field"><label for="oq_price">Cena za sztukę (zł)</label><input id="oq_price" inputmode="decimal" enterkeyhint="done" value="' + (wp ? fmt(wp.price) : '') + '" placeholder="0,00" style="font-size:20px;font-weight:700"></div>' +
+    '<div class="field"><label for="oq_note">Notatka (np. kolor)</label><input id="oq_note" enterkeyhint="done" placeholder="np. czerwony" autocomplete="off"></div></div>' +
+    '<div style="padding:0 16px;display:flex;flex-direction:column;gap:10px"><button class="btn primary" style="background:#2563EB" data-a="ordadd" data-next="1">' + IC.barcode + 'Dodaj i skanuj kolejny</button><button class="btn outline" data-a="ordadd">Dodaj</button></div></div></div>';
+};
 function segHtml(on){
   return '<div class="seg" role="tablist"><button role="tab" aria-selected="' + (on === 'cennik') + '" class="' + (on === 'cennik' ? 'on' : '') + '" data-a="section" data-id="home">Cennik</button>' +
     '<button role="tab" aria-selected="' + (on === 'klienci') + '" class="' + (on === 'klienci' ? 'on' : '') + '" data-a="section" data-id="clients">Klienci · ' + S.clients.size + '</button></div>';
@@ -1280,6 +1419,7 @@ function itemHtml(it){
   }
   h += '<button class="icon gray" style="width:36px;height:36px;margin:-4px -8px 0 0" data-a="rmitem" data-k="' + it.k + '" aria-label="Usuń pozycję">' + IC.x + '</button></div>';
   h += '<div class="wrap" id="cs_' + it.k + '"></div>';
+  if (it.note) h += '<span class="tag" style="background:#EDE9FE;color:#5B21B6">✎ ' + esc(it.note) + '</span>';
   if (S.wz.written && (it.priceSrc === 'client' || it.priceSrc === 'cennik')) h += '<span class="small" style="white-space:normal;color:' + (it.priceSrc === 'client' ? '#065F46' : '#92400E') + '">' + (it.priceSrc === 'client' ? 'Cena tego klienta' : (clientForWz() ? 'Cena z cennika – klient nie miał jeszcze tej ceny' : 'Cena z cennika – wybierz klienta, wezmę jego ceny')) + '</span>';
   if (S.wz.type === 'client') h += matchHtml(it) + '<div id="lw_' + it.k + '">' + lossHtml(it) + '</div>';
   if (it.prices.length > 1){
@@ -1617,13 +1757,13 @@ function scanSugg(q){
 MODALS.scan = function(){
   var m = S.modal, body = '', title = 'Skanowanie';
   if (m.step === 'live'){
-    title = m.fp ? 'Kod dla produktu' : m.sup ? 'Skanuj produkt z dostawy' : m.look ? 'Sprawdź produkt' : 'Skanuj kod';
+    title = m.fp ? 'Kod dla produktu' : m.sup ? 'Skanuj produkt z dostawy' : m.look ? 'Sprawdź produkt' : m.ord ? 'Dodaj do zamówienia' : 'Skanuj kod';
     body = '<div style="margin:0 16px 12px;border-radius:16px;overflow:hidden;background:#000;position:relative;aspect-ratio:4/3"><video id="sc_video" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video>' +
       '<div aria-hidden="true" style="position:absolute;left:12%;right:12%;top:38%;height:24%;border:3px solid #22C55E;border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.25)"></div></div>' +
       '<div class="hint" style="padding:0 20px 12px">' + (m.fp && S.products.get(m.fp) ? 'Zeskanuj kod z produktu „' + esc(S.products.get(m.fp).name) + '” – zapamiętam go.' : (m.sup ? 'Zeskanuj kod produktu – potem wpiszesz cenę zakupu, rabat i marżę.' + (S.ssc && S.ssc.ids.length ? ' Zapisane w tej dostawie: ' + S.ssc.ids.length + '.' : '') : (m.look ? 'Nakieruj aparat na kod albo wpisz nazwę poniżej.' : 'Nakieruj aparat na kod kreskowy – odczytam go sam.'))) + '</div>' +
       '<div style="padding:0 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><button class="btn outline" style="font-size:14px" data-a="scanphoto">Zdjęcie kodu</button><button class="btn outline" style="font-size:14px" data-a="scantype">Wpisz cyfry</button></div>' +
       (m.sup ? '<div style="padding:10px 16px 0"><button class="btn ghost" style="width:100%" data-a="supmanual">Produkt bez kodu – wpisz ręcznie</button></div>' : '') +
-      (m.look ? '<div class="card" style="margin-top:12px"><div class="field"><label for="sc_look">Albo wpisz nazwę</label><input id="sc_look" data-f="sclook" autocomplete="off" enterkeyhint="search" placeholder="np. diament"></div><div class="wrap" id="sc_ls" style="padding:0 14px 12px"></div></div>' : '');
+      (m.look || m.ord ? '<div class="card" style="margin-top:12px"><div class="field"><label for="sc_look">Albo wpisz nazwę</label><input id="sc_look" data-f="sclook" autocomplete="off" enterkeyhint="search" placeholder="np. diament"></div><div class="wrap" id="sc_ls" style="padding:0 14px 12px"></div></div>' : '');
   } else if (m.step === 'nolive'){
     title = 'Aparat niedostępny';
     body = '<div class="banner warn">Nie mogę włączyć aparatu na żywo. Zezwól na dostęp do aparatu w Ustawieniach iPhone’a (Safari → Aparat) albo zrób zdjęcie kodu.</div>' +
@@ -1838,6 +1978,7 @@ async function startLive(){
 function stopLive(){ if (LIVE.reader){ var r = LIVE.reader; LIVE.reader = null; try { r.reset(); } catch(e){} } }
 function scanGot(code){
   if (S.modal && S.modal.fp){ var fp = S.modal.fp, dr = S.modal.draft; setEan(fp, code).then(function(){ S.modal = {type:'product', id:fp, draft:dr}; render(); }); return; }
+  if (S.modal && S.modal.ord){ var opp = findByBarcode(code); S.modal = opp ? {type:'ordqty', pid:opp.id} : {type:'ordpick', code:code, q:''}; render(); var oqf = document.getElementById(opp ? 'oq_qty' : 'op_q'); if (oqf){ oqf.focus(); if (oqf.select) oqf.select(); } return; }
   if (S.modal && S.modal.look){ var lp = findByBarcode(code); S.modal = lp ? {type:'pinfo', id:lp.id} : {type:'scan', step:'unknown', look:true, code:code}; render(); return; }
   if (S.modal && S.modal.sup){ var sp = findByBarcode(code); S.modal = supModalFor(code, sp ? sp.id : null); render(); supFocus(); return; }
   var p = findByBarcode(code);
@@ -2214,8 +2355,9 @@ async function saveClientWz(){
     if (pay.mode === 'part' && pay.amount > 0) pays.push({amount:r2(Math.min(pay.amount, wtot)), method:'gotówka', date:date, ts:ts});
     var rec = {id:'w_' + rid(), type:'client', written:!!w.written, client:c.id, number:w.number || '', date:date, ts:ts, newClient:k.mode === 'new', payments:pays, unpaidNote:pay.detected === 'unpaid', transfer:pay.mode === 'transfer',
       items:w.items.map(function(it){ var id = prodId(it.code, it.name), mp = S.products.get(id);
-        return {id:id, code:it.code, name:it.name, category:it.category, qty:it.qty || 0, price:it.price, cost:mp ? calcP(mp).after : null}; })};
+        return {id:id, code:it.code, name:it.name, category:it.category, qty:it.qty || 0, price:it.price, cost:mp ? calcP(mp).after : null, note:it.note || undefined}; })};
     S.wzs.unshift(rec);
+    if (w.fromOrder){ S.orders = S.orders.filter(function(o){ return o.id !== w.fromOrder; }); store.saveLocal(); }
     try { await store.saveWzRec(rec); } catch(e2){ toast('Nie zapisałem historii tej WZ'); }
     var tt = wzTotals(rec);
     S.wz = null; S.clientId = c.id; S.ctab = 'all'; S.csearch = ''; S.cview = 'historia'; S.view = 'client';
@@ -2441,7 +2583,7 @@ async function wzPdf(id){
     (w.items || []).forEach(function(it, i){
       if (y > H - M - 220) newPage();
       if (i % 2 === 0){ x.fillStyle = '#F6F7F9'; x.fillRect(M - 8, y - 30, W - 2 * M + 16, 44); }
-      var vals = [String(i + 1), it.name, fmt0(it.qty || 0) + ' szt.', fmt(it.price), fmt(r2((it.qty || 0) * it.price))], cx = M;
+      var vals = [String(i + 1), it.name + (it.note ? ' (' + it.note + ')' : ''), fmt0(it.qty || 0) + ' szt.', fmt(it.price), fmt(r2((it.qty || 0) * it.price))], cx = M;
       cols.forEach(function(k, j){ x.font = (j === 4 ? '700 ' : '400 ') + '22px Inter, sans-serif'; x.fillStyle = '#111827'; var tx = fit(vals[j], k.w - 14);
         if (k.r){ x.textAlign = 'right'; x.fillText(tx, cx + k.w - 6, y); x.textAlign = 'left'; } else x.fillText(tx, cx, y); cx += k.w; });
       y += 44;
@@ -2723,7 +2865,7 @@ var A = {
   rmimg: function(el){ var i = +el.dataset.i; URL.revokeObjectURL(S.wz.images[i].url); S.wz.images.splice(i, 1); render(); },
   pickcam1: function(){ document.getElementById('fileCam').click(); },
   read: function(){ readWz(); },
-  scanstart: function(){ var m0 = S.modal || {}; S.modal = {type:'scan', step:'live', fp:m0.fp, draft:m0.draft, sup:m0.sup, look:m0.look}; render(); },
+  scanstart: function(){ var m0 = S.modal || {}; S.modal = {type:'scan', step:'live', fp:m0.fp, draft:m0.draft, sup:m0.sup, look:m0.look, ord:m0.ord}; render(); },
   lookstart: function(){ S.modal = {type:'scan', step:'live', look:true}; render(); },
   supwzprod: function(el){ S.modal = {type:'product', id:el.dataset.id, back:S.modal.id}; render(); },
   supwzrabat: async function(el){
@@ -2743,7 +2885,7 @@ var A = {
   supmanual: function(){ stopLive(); if (!S.ssc) S.ssc = {ids:[], ts:Date.now()}; S.modal = Object.assign(supModalFor('', null), {manual:true}); render(); supFocus(); },
   supfinish: function(){ supFinish(); },
   scanphoto: function(){ stopLive(); document.getElementById('fileScan').click(); },
-  scantype: function(){ var m0 = S.modal || {}; S.modal = {type:'scan', step:'type', fp:m0.fp, draft:m0.draft, sup:m0.sup, look:m0.look}; render(); var i = document.getElementById('sc_code'); if (i) i.focus(); },
+  scantype: function(){ var m0 = S.modal || {}; S.modal = {type:'scan', step:'type', fp:m0.fp, draft:m0.draft, sup:m0.sup, look:m0.look, ord:m0.ord}; render(); var i = document.getElementById('sc_code'); if (i) i.focus(); },
   scancode: function(){ var v = String((document.getElementById('sc_code') || {}).value || '').replace(/\s+/g, ''); if (!v){ toast('Wpisz cyfry kodu'); return; } scanGot(v); },
   scanassign: async function(el){
     var p = clone(S.products.get(el.dataset.id)), code = S.modal.code; if (!p) return;
@@ -2832,6 +2974,65 @@ var A = {
   allnew: function(){ S.wz.changes.forEach(function(x){ x.choice = 'new'; }); render(); },
   save: function(){ saveWz(); },
   product: function(el){ S.modal = {type:'product', id:el.dataset.id}; render(); },
+  ordnew: function(){ var d = new Date(); d.setDate(d.getDate() + 1); S.ord = {date:fdate(d), items:[], note:'', clientId:null, clientName:''}; S.ordq = ''; S.modal = null; S.view = 'orderedit'; render(); window.scrollTo(0, 0); var i = document.getElementById('oc_in'); if (i) i.focus(); },
+  ordopen: function(el){ S.modal = {type:'ordview', id:el.dataset.id}; render(); },
+  ordtodo: function(el){ S.view = 'orders'; S.modal = {type:'ordview', id:el.dataset.id}; render(); window.scrollTo(0, 0); },
+  ordedit: function(){ var o = S.orders.filter(function(x){ return x.id === S.modal.id; })[0]; if (!o) return; S.ord = clone(o); S.modal = null; S.view = 'orderedit'; render(); window.scrollTo(0, 0); },
+  orddel: function(){
+    if (!S.modal.confirm){ S.modal.confirm = true; render(); return; }
+    var id = S.modal.id; S.orders = S.orders.filter(function(x){ return x.id !== id; }); S.modal = null; render(); store.saveLocal(); toast('Usunięto zamówienie');
+  },
+  ordcancel: function(){ S.ord = null; S.view = 'orders'; render(); window.scrollTo(0, 0); },
+  orddate: function(el){ var d = new Date(); d.setDate(d.getDate() + (+el.dataset.d)); S.ord.date = fdate(d); render(); },
+  ordpickclient: function(el){ S.ord.clientId = el.dataset.id; S.ord.clientName = ''; var n = ordReprice(); render(); if (n) toast('Ceny ' + n + ' poz. zmienione na ceny klienta'); },
+  ordrm: function(el){ S.ord.items = S.ord.items.filter(function(i){ return i.k !== el.dataset.k; }); render(); },
+  ordscan: function(){ S.modal = {type:'scan', step:'live', ord:true}; render(); },
+  ordpickopen: function(){ S.modal = {type:'ordpick', q:''}; render(); var i = document.getElementById('op_q'); if (i) i.focus(); },
+  ordpickp: function(el){ stopLive(); var id = el.dataset.id, code = S.modal && S.modal.code; S.ordq = ''; if (code) setEan(id, code); S.modal = {type:'ordqty', pid:id}; render(); var i = document.getElementById('oq_qty'); if (i){ i.focus(); if (i.select) i.select(); } },
+  ordfree: function(){ stopLive(); var q = String((S.modal && S.modal.q) || S.ordq || '').trim(); S.ordq = ''; if (!q) return; S.modal = {type:'ordqty', free:titleCase(q) === q.toLowerCase() ? q : q}; render(); var i = document.getElementById('oq_price'); if (i) i.focus(); },
+  ordqtyd: function(el){ var i = document.getElementById('oq_qty'), v = parseNum(i ? i.value : 1) || 0; v = Math.max(1, Math.round((v + (+el.dataset.v)) * 1000) / 1000); if (i) i.value = fmt0(v); },
+  ordadd: function(el){
+    var m = S.modal, p = m.pid ? S.products.get(m.pid) : null, name = p ? p.name : m.free; if (!name || !S.ord) return;
+    var q = parseNum((document.getElementById('oq_qty') || {}).value); if (!(q > 0)){ toast('Wpisz ilość'); return; }
+    var pr = r2(parseNum((document.getElementById('oq_price') || {}).value)); if (!(pr > 0)){ toast('Wpisz cenę'); return; }
+    var note = String((document.getElementById('oq_note') || {}).value || '').trim();
+    var wp = p ? ordPriceFor(p, S.ord.clientId) : null, src = wp && Math.abs(pr - wp.price) < 0.005 ? wp.src : 'manual';
+    var ex = p && !note ? S.ord.items.filter(function(i){ return i.pid === p.id && !i.note; })[0] : null;
+    if (ex){ ex.qty = Math.round((ex.qty + q) * 1000) / 1000; ex.price = pr; ex.priceSrc = src; }
+    else S.ord.items.push({k:rid(), pid:p ? p.id : null, name:name, qty:q, price:pr, priceSrc:src, note:note});
+    var next = !!(el && el.dataset && el.dataset.next);
+    S.modal = next ? {type:'scan', step:'live', ord:true} : null; render();
+    toast('Dodano: ' + name + ' × ' + fmt0(q));
+  },
+  ordsave: function(){
+    var o = S.ord; if (!o) return;
+    var cname = o.clientId && S.clients.get(o.clientId) ? '' : String(o.clientName || '').trim();
+    if (!o.clientId && !cname){ toast('Wybierz klienta'); return; }
+    if (!pdate(o.date)){ toast('Wybierz, na kiedy'); return; }
+    var items = o.items.filter(function(i){ return i.qty > 0; });
+    if (!items.length){ toast('Dodaj produkty'); return; }
+    var rec = {id:o.id || 'o_' + rid(), clientId:o.clientId || null, clientName:cname, date:o.date, items:items, note:String(o.note || '').trim(), createdAt:o.createdAt || Date.now(), ts:Date.now()};
+    var idx = -1; S.orders.forEach(function(x, i){ if (x.id === rec.id) idx = i; });
+    if (idx >= 0) S.orders[idx] = rec; else S.orders.push(rec);
+    S.ord = null; S.view = 'orders'; render(); window.scrollTo(0, 0); store.saveLocal();
+    toast('Zapisano zamówienie: ' + ordClientName(rec)); fxDone();
+  },
+  ordwz: function(){
+    var o = S.orders.filter(function(x){ return x.id === S.modal.id; })[0]; if (!o) return;
+    S.modal = null; A.writewz();
+    S.wz.items = (o.items || []).map(function(i){
+      var p = i.pid && S.products.get(i.pid), it;
+      if (p){ it = makeItem(p.code || '', p.name, null, [], null); applyProduct(it, p); }
+      else { it = makeItem('', i.name, null, [], null); it.matchState = 'none'; }
+      it.price = i.price; it.qty = i.qty; it.prices = []; it.priceSrc = i.priceSrc; it.readName = it.name; it.note = i.note || '';
+      return it;
+    });
+    if (!S.wz.items.length) S.wz.items = [makeItem('', '', null, [], null)];
+    var c = o.clientId && S.clients.get(o.clientId);
+    S.wz.client = c ? {mode:'existing', id:c.id} : (o.clientName ? {mode:'new', name:o.clientName} : {mode:'none', name:''});
+    S.wz.fromOrder = o.id;
+    render(); window.scrollTo(0, 0);
+  },
   mprabsw: function(){
     var m = S.modal, d = mpDraft(), un = !m.unlock;
     if (!un) delete d.rab;
@@ -2895,7 +3096,7 @@ var A = {
     try { await store.saveSettings(); S.view = 'panel'; render(); toast('Ustawienia zapisane'); } catch(e){ toast('Nie udało się zapisać ustawień'); }
   },
   backup: async function(){
-    var o = {app:'cennik-wz', v:1, date:new Date().toISOString(), settings:S.settings, products:Array.from(S.products.values()), clients:Array.from(S.clients.values()), wzs:S.wzs};
+    var o = {app:'cennik-wz', v:1, date:new Date().toISOString(), settings:S.settings, products:Array.from(S.products.values()), clients:Array.from(S.clients.values()), wzs:S.wzs, orders:S.orders};
     try { var ok = await saveFile('Cennik kopia ' + stamp() + '.json', JSON.stringify(o, null, 1)); if (ok){ toast('Kopia zapisana'); S.settings.lastBackup = Date.now(); store.saveSettings().catch(function(){}); } } catch(e){ toast(e.message); }
   },
   restore: function(){ document.getElementById('fileBackup').click(); }
@@ -2908,6 +3109,7 @@ document.addEventListener('click', function(e){
 });
 document.addEventListener('keydown', function(e){
   if (e.key !== 'Enter' || !S.modal) return;
+  if (S.modal.type === 'ordqty' && e.target && /^oq_/.test(e.target.id || '')){ e.preventDefault(); if (e.target.blur) e.target.blur(); A.ordadd({dataset:{}}); return; }
   if (S.modal.type === 'supscan' && e.target && /^sp_/.test(e.target.id || '')){ e.preventDefault(); if (e.target.blur) e.target.blur(); if (e.target.id === 'sp_sale') supSave(true); return; }
   if (S.modal.type === 'product' && e.target && e.target.id === 'mp_ean'){ e.preventDefault(); A.mpeanadd(); return; }
   if (S.modal.type === 'product' && e.target && /^mp_/.test(e.target.id || '')){ e.preventDefault(); if (e.target.blur) e.target.blur(); A.saveproduct(); }
@@ -2921,8 +3123,26 @@ document.addEventListener('keydown', function(e){
 document.addEventListener('input', function(e){
   var t = e.target, f = t.dataset && t.dataset.f; if (!f) return;
   if (f === 'mprab'){ mpRecalc(); return; }
+  if (f === 'osearch'){ S.osearch = t.value; var ol = document.getElementById('olist'); if (ol){ var tmpo = document.createElement('div'); tmpo.innerHTML = VIEWS.orders(); var nl = tmpo.querySelector('#olist'); if (nl) ol.innerHTML = nl.innerHTML; } return; }
+  if (f === 'oname'){ S.ordq = t.value; var onb = document.getElementById('on_s'); if (onb) onb.innerHTML = ordSugg(t.value); return; }
+  if (f === 'opq'){ S.modal.q = t.value; var osb = document.getElementById('op_s'); if (osb) osb.innerHTML = ordSugg(t.value); return; }
+  if (f === 'ordclient' && S.ord){
+    var oo = S.ord, ov = t.value, onv = norm(ov), oex = onv ? clientList().filter(function(c){ return norm(c.name) === onv; })[0] : null, oprev = oo.clientId;
+    oo.clientId = oex ? oex.id : null; oo.clientName = oex ? '' : ov;
+    var ocs = document.getElementById('oc_s'); if (ocs) ocs.innerHTML = ordClientSugg(oex ? '' : ov);
+    if (oprev !== oo.clientId && ordReprice()){ render(); var oci = document.getElementById('oc_in'); if (oci){ oci.focus(); try { oci.setSelectionRange(oci.value.length, oci.value.length); } catch(e6){} } }
+    return;
+  }
+  if ((f === 'oqty' || f === 'oprice' || f === 'onote') && S.ord){
+    var oit = S.ord.items.filter(function(i){ return i.k === t.dataset.k; })[0]; if (!oit) return;
+    if (f === 'oqty'){ var oqv = parseNum(t.value); oit.qty = oqv > 0 ? oqv : 0; }
+    else if (f === 'oprice'){ var opv = parseNum(t.value); oit.price = opv > 0 ? r2(opv) : 0; oit.priceSrc = 'manual'; }
+    else oit.note = t.value;
+    var otl = document.getElementById('ord_tot'); if (otl) otl.textContent = zl(ordTotal(S.ord)); return;
+  }
+  if (f === 'onotes' && S.ord){ S.ord.note = t.value; return; }
   if (f === 'sp_q'){ var sb = document.getElementById('sp_s'); if (sb) sb.innerHTML = supSugg(t.value); return; }
-  if (f === 'sclook'){ var lsb = document.getElementById('sc_ls'); if (lsb) lsb.innerHTML = lookSugg(t.value, S.modal && S.modal.step === 'unknown'); return; }
+  if (f === 'sclook'){ var lsb = document.getElementById('sc_ls'); if (S.modal && S.modal.ord){ S.modal.q = t.value; if (lsb) lsb.innerHTML = ordSugg(t.value); } else if (lsb) lsb.innerHTML = lookSugg(t.value, S.modal && S.modal.step === 'unknown'); return; }
   if (f.indexOf('sp_') === 0){ supRecalc(f); return; }
   if (f === 'search'){ S.search = t.value; var l = document.getElementById('list'); if (l) l.innerHTML = listHtml(); return; }
   if (f === 'clsearch'){ S.clsearch = t.value; var cl = document.getElementById('clist'); if (cl){ var tmp = document.createElement('div'); tmp.innerHTML = VIEWS.clients(); cl.innerHTML = tmp.querySelector('#clist').innerHTML; } return; }
@@ -2970,6 +3190,7 @@ document.addEventListener('input', function(e){
 });
 document.addEventListener('change', async function(e){
   var t = e.target;
+  if (t.id === 'od_date' && S.ord){ var odm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t.value); if (odm){ S.ord.date = odm[3] + '.' + odm[2] + '.' + odm[1]; render(); } return; }
   if (t.id === 'sp_cat' && S.modal && S.modal.type === 'supscan'){
     var c1 = cat(t.value) || {}, r1 = document.getElementById('sp_rab'), m1 = document.getElementById('sp_mar');
     S.modal.cat = t.value;
@@ -2993,10 +3214,10 @@ document.addEventListener('change', async function(e){
     return;
   }
   if (t.id === 'fileScan'){
-    var sm0 = S.modal || {}, sf = t.files && t.files[0]; t.value = ''; if (!sf || (!S.wz && !sm0.fp && !sm0.sup && !sm0.look)) return;
-    S.modal = {type:'scan', step:'busy', fp:sm0.fp, draft:sm0.draft, sup:sm0.sup, look:sm0.look}; render();
+    var sm0 = S.modal || {}, sf = t.files && t.files[0]; t.value = ''; if (!sf || (!S.wz && !sm0.fp && !sm0.sup && !sm0.look && !sm0.ord)) return;
+    S.modal = {type:'scan', step:'busy', fp:sm0.fp, draft:sm0.draft, sup:sm0.sup, look:sm0.look, ord:sm0.ord}; render();
     var code = await decodeBarcode(sf);
-    if (code){ fxFlash(); try { if (navigator.vibrate) navigator.vibrate(60); } catch(e3){} scanGot(code); } else { S.modal = {type:'scan', step:'fail', fp:sm0.fp, draft:sm0.draft, sup:sm0.sup, look:sm0.look}; render(); }
+    if (code){ fxFlash(); try { if (navigator.vibrate) navigator.vibrate(60); } catch(e3){} scanGot(code); } else { S.modal = {type:'scan', step:'fail', fp:sm0.fp, draft:sm0.draft, sup:sm0.sup, look:sm0.look, ord:sm0.ord}; render(); }
     return;
   }
   if (t.id === 'fileBackup'){
@@ -3010,6 +3231,7 @@ document.addEventListener('change', async function(e){
       await store.saveSettings(); S.saving.done++;
       for (var j = 0; j < o.products.length; j++){ var p = o.products[j]; if (!p.id) continue; S.products.set(p.id, p); await store.saveProduct(p); S.saving.done++; render(); }
       if (Array.isArray(o.wzs)){ var have = {}; S.wzs.forEach(function(x){ have[x.id] = 1; }); for (var z = 0; z < o.wzs.length; z++){ var wr = o.wzs[z]; if (!wr.id || have[wr.id]) continue; S.wzs.push(wr); await store.saveWzRec(wr); } S.wzs.sort(function(a, b){ return (b.ts || 0) - (a.ts || 0); }); }
+      if (Array.isArray(o.orders)){ var hor = {}; S.orders.forEach(function(x){ hor[x.id] = 1; }); o.orders.forEach(function(x){ if (x && x.id && !hor[x.id]) S.orders.push(x); }); }
       for (var q = 0; q < ocl.length; q++){ var kc = ocl[q]; if (!kc.id) continue; if (!kc.prices) kc.prices = {}; S.clients.set(kc.id, kc); await store.saveClient(kc); S.saving.done++; render(); }
       if (store.mode === 'local') store.saveLocal();
       S.view = 'panel'; render(); toast('Wczytano kopię: ' + o.products.length + ' produktów, ' + ocl.length + ' klientów');
