@@ -634,7 +634,15 @@ function applyCost(itemId, product, newId){
   return {ch:ch, n:n};
 }
 VIEWS.missing = function(){
-  var list = missingList();
+  var list = missingList(), inWz = {}; list.forEach(function(m){ inWz[m.id] = 1; });
+  var need = needCostList().filter(function(p){ return !inWz[p.id]; });
+  var needCards = need.map(function(p, i){ var c = cat(p.category), pc = col(c);
+    return '<div class="card pad" style="display:flex;flex-direction:column;gap:10px">' +
+      '<div class="row" style="align-items:flex-start"><div style="min-width:0"><div style="font-size:16px;font-weight:600;line-height:1.3">' + esc(p.name) + '</div><div class="small" style="white-space:normal;display:flex;align-items:center;gap:6px"><span class="dot" style="background:' + (c ? pc.dot : '#9CA3AF') + '"></span>' + esc(c ? c.name : 'Bez kategorii') + ((p.ean || []).length ? ' · kod ' + esc(p.ean[0]) : '') + ' · nowy produkt</div></div>' +
+      '<div class="pr"><span class="small">sprzedajesz po</span><span class="big" style="font-size:15px">' + zl(calcP(p).sale) + '</span></div></div>' +
+      '<div style="display:flex;gap:8px;align-items:flex-end"><label style="flex:1;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#4B5563">Cena zakupu (zł)<input id="nc_' + i + '" inputmode="decimal" enterkeyhint="done" placeholder="0,00" style="height:44px;border:1px solid #D1D5DB;border-radius:10px;padding:0 10px;font-size:17px;font-weight:700"></label>' +
+      '<button class="btn primary" style="min-height:44px;font-size:15px;flex:0 0 auto" data-a="npcost" data-i="' + i + '" data-id="' + esc(p.id) + '">Zapisz</button></div></div>';
+  }).join('');
   S.missList = list.map(function(m){ return m.id; });
   var fill = list.filter(function(m){ return S.products.get(m.id); }).length;
   var all = Array.from(S.products.values());
@@ -655,9 +663,9 @@ VIEWS.missing = function(){
       '</div>';
   }).join('');
   return '<div class="nav"><button class="link" data-a="section" data-id="panel">' + IC.back + 'Panel</button></div>' +
-    '<div class="top" style="padding-top:4px"><h1>Bez ceny zakupu</h1><div class="sub">' + (list.length ? list.length + ' produktów sprzedanych klientom bez ceny zakupu. Wpisz cenę – dodam produkt do cennika i przeliczę zarobek ze wszystkich tych WZ.' : 'Wszystkie produkty mają cenę zakupu.') + '</div></div>' +
+    '<div class="top" style="padding-top:4px"><h1>Bez ceny zakupu</h1><div class="sub">' + (list.length + need.length ? (list.length + need.length) + ' produktów bez ceny zakupu. Wpisz cenę – przeliczę zarobek.' : 'Wszystkie produkty mają cenę zakupu.') + '</div></div>' +
     (fill > 1 ? '<div style="padding:0 16px 12px"><button class="btn outline" style="width:100%;min-height:44px;font-size:15px" data-a="missfillall">Uzupełnij wszystkie, które są w cenniku (' + fill + ')</button></div>' : '') +
-    (cards || '<div class="card"><div class="empty">' + IC.check + ' Wszystko uzupełnione.</div></div>');
+    needCards + (cards || (needCards ? '' : '<div class="card"><div class="empty">' + IC.check + ' Wszystko uzupełnione.</div></div>'));
 };
 
 /* ===== Produkty bez kodu kreskowego ===== */
@@ -780,6 +788,7 @@ function todoItems(){
   if (late.length) list.push({n:rcv.tot.lateCount, title:'WZ po terminie', sub:late.slice(0, 3).map(function(b){ return S.clients.get(b.id).name; }).join(', ') + ' · ' + zl(rcv.tot.late), action:'Ponagl', a:'todolate', bg:'#FEE2E2', fg:'#B91C1C'});
   var miss = 0, fill = 0, seen = {};
   S.wzs.forEach(function(w){ if (w.type === 'client' && Array.isArray(w.items)) w.items.forEach(function(i){ if (i.cost == null){ if (!seen[i.id]){ seen[i.id] = 1; miss++; } if (S.products.get(i.id)) fill++; } }); });
+  needCostList().forEach(function(p){ if (!seen[p.id]){ seen[p.id] = 1; miss++; } });
   if (miss) list.push({n:miss, title:'Produkty bez ceny zakupu', sub:fill ? 'Część jest już w cenniku – uzupełnię jednym dotknięciem' : 'Dodaj je do cennika (WZ od dostawcy)', action:fill ? 'Uzupełnij' : 'Cennik', a:fill ? 'todofill' : 'todocennik', bg:'#FEF3C7', fg:'#92400E'});
   var below = [], lim = Date.now() - 30 * 864e5;
   S.wzs.forEach(function(w){ if (w.type === 'client' && Array.isArray(w.items) && (w.ts || 0) >= lim) w.items.forEach(function(i){ if (i.cost != null && i.price < i.cost - 0.004) below.push({w:w, i:i}); }); });
@@ -1165,6 +1174,48 @@ VIEWS.vatlist = function(){
       '<div class="card pad" style="background:#EDE9FE"><div class="row"><span style="font-size:15px;font-weight:700;color:#5B21B6">Razem VAT</span><b style="font-size:26px;color:#5B21B6">' + zl(t.v) + '</b></div><div class="small" style="color:#6D28D9;margin-top:2px">netto ' + fmt(t.n) + ' · brutto ' + fmt(t.b) + '</div></div>'
       : '<div class="card"><div class="empty" style="padding:22px">Wpisz kwotę i dotknij „+ Dodaj”.</div></div>');
 };
+/* ----- Skanuj: nowy produkt ----- */
+function needCostList(){ return Array.from(S.products.values()).filter(function(p){ return !(p.price > 0); }).sort(function(a, b){ return (b.createdAt || 0) - (a.createdAt || 0); }); }
+function npFocus(){ setTimeout(function(){ var i = document.getElementById('np_name'); if (i) i.focus(); }, 60); }
+function npExact(name){ var n = norm(name); if (!n) return null; return Array.from(S.products.values()).filter(function(p){ return norm(p.name) === n; })[0] || null; }
+function npMatchHtml(name){
+  var ex = npExact(name);
+  if (ex){ var has = (ex.ean || []).length;
+    return '<div class="banner info" style="margin:0">' + (has ? 'W cenniku jest już <b>„' + esc(ex.name) + '”</b> z kodem ' + esc(ex.ean.join(', ')) + '. Po zapisie dodam mu też ten kod.' : 'W cenniku jest już <b>„' + esc(ex.name) + '”</b> bez kodu. Po zapisie połączę ten kod z tym produktem.') + '</div>'; }
+  var nq = norm(name); if (nq.length < 2) return '';
+  var list = Array.from(S.products.values()).filter(function(p){ return norm(p.name).indexOf(nq) >= 0; }).sort(function(a, b){ var ea = (a.ean || []).length ? 1 : 0, eb = (b.ean || []).length ? 1 : 0; return (ea - eb) || a.name.localeCompare(b.name, 'pl'); }).slice(0, 6);
+  if (!list.length) return '';
+  return '<span class="small" style="width:100%">Podobne w cenniku – dotknij, żeby połączyć z kodem:</span>' + list.map(function(p){ return '<button class="chip sm" style="max-width:100%" data-a="nplink" data-id="' + esc(p.id) + '"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(p.name) + ((p.ean || []).length ? '' : ' · bez kodu') + '</span></button>'; }).join('');
+}
+MODALS.newprod = function(){
+  var m = S.modal;
+  if (!m.cat) m.cat = (cats()[0] || {}).id;
+  var opts = cats().map(function(x){ return '<option value="' + esc(x.id) + '"' + (x.id === m.cat ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('');
+  var st = 'height:50px;border:1px solid #D1D5DB;border-radius:10px;padding:0 12px;font-size:17px;font-weight:600;width:100%;background:#fff;outline:none';
+  var lab = function(t, inner){ return '<label style="display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:#4B5563;min-width:0">' + t + inner + '</label>'; };
+  return '<div class="overlay" data-a="closemodal"><div class="sheet" data-stop="1" role="dialog" aria-label="Dodaj produkt">' +
+    '<div class="nav"><button class="link" data-a="closemodal">Zamknij</button></div>' +
+    '<div class="top" style="padding-top:0"><h1 style="font-size:24px">Dodaj produkt</h1></div>' +
+    (m.code ? '<div class="banner info">Kodu <b>' + esc(m.code) + '</b> nie ma w cenniku.</div>' : '') +
+    '<div class="card pad" style="display:flex;flex-direction:column;gap:12px">' +
+      lab('Nazwa produktu *', '<input id="np_name" data-f="npname" autocomplete="off" placeholder="np. Znicz Diament" value="' + esc(m.name || '') + '" style="' + st + '">') +
+      '<div class="wrap" id="np_m" style="gap:6px">' + npMatchHtml(m.name || '') + '</div>' +
+      (m.code ? '' : lab('Kod kreskowy (jeśli jest)', '<input id="np_ean" inputmode="numeric" autocomplete="off" placeholder="cyfry spod kresek" style="' + st + '">')) +
+      lab('Kategoria', '<select id="np_cat" data-f="npcat" style="' + st + '">' + opts + '</select>') +
+      lab('Cena sprzedaży (zł) *', '<input id="np_sale" inputmode="decimal" enterkeyhint="done" placeholder="0,00" style="' + st + ';font-size:24px;font-weight:800">') +
+      '<span class="small" style="white-space:normal">Cenę zakupu wpiszesz później w Do zrobienia → Bez ceny zakupu.</span>' +
+    '</div>' +
+    '<div style="padding:0 16px;display:flex;flex-direction:column;gap:10px"><button class="btn primary" data-a="npsave">Zapisz produkt</button><button class="btn outline" data-a="lookstart">' + IC.barcode + 'Skanuj ponownie</button></div>' +
+    '</div></div>';
+};
+async function npLink(p, code, sale){
+  if (code){ var ok = await setEan(p.id, code); if (!ok) return; }
+  var cur = S.products.get(p.id);
+  if (sale > 0 && !(cur.price > 0) && !(cur.manualSale > 0)){ var np = clone(cur); np.manualSale = r2(sale); S.products.set(np.id, np); try { await store.saveProduct(np); } catch(e){} }
+  S.modal = {type:'pinfo', id:p.id}; render();
+  toast(code ? 'Połączono z „' + p.name + '” – kod zapisany' : 'Ten produkt jest już w cenniku: „' + p.name + '”');
+  try { fxDone(); } catch(e){}
+}
 function segHtml(on){
   return '<div class="seg" role="tablist"><button role="tab" aria-selected="' + (on === 'cennik') + '" class="' + (on === 'cennik' ? 'on' : '') + '" data-a="section" data-id="home">Cennik</button>' +
     '<button role="tab" aria-selected="' + (on === 'klienci') + '" class="' + (on === 'klienci' ? 'on' : '') + '" data-a="section" data-id="clients">Klienci · ' + S.clients.size + '</button></div>';
@@ -1839,6 +1890,7 @@ MODALS.scan = function(){
       '<div class="hint" style="padding:0 20px 12px">' + (m.fp && S.products.get(m.fp) ? 'Zeskanuj kod z produktu „' + esc(S.products.get(m.fp).name) + '” – zapamiętam go.' : (m.sup ? 'Zeskanuj kod produktu – potem wpiszesz cenę zakupu, rabat i marżę.' + (S.ssc && S.ssc.ids.length ? ' Zapisane w tej dostawie: ' + S.ssc.ids.length + '.' : '') : (m.look ? 'Nakieruj aparat na kod albo wpisz nazwę poniżej.' : 'Nakieruj aparat na kod kreskowy – odczytam go sam.'))) + '</div>' +
       '<div style="padding:0 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><button class="btn outline" style="font-size:14px" data-a="scanphoto">Zdjęcie kodu</button><button class="btn outline" style="font-size:14px" data-a="scantype">Wpisz cyfry</button></div>' +
       (m.sup ? '<div style="padding:10px 16px 0"><button class="btn ghost" style="width:100%" data-a="supmanual">Produkt bez kodu – wpisz ręcznie</button></div>' : '') +
+      (m.look ? '<div style="padding:10px 16px 0"><button class="btn primary" style="width:100%" data-a="npnew">+ Nowy produkt</button></div>' : '') +
       (m.look || m.ord ? '<div class="card" style="margin-top:12px"><div class="field"><label for="sc_look">Albo wpisz nazwę</label><input id="sc_look" data-f="sclook" autocomplete="off" enterkeyhint="search" placeholder="np. diament"></div><div class="wrap" id="sc_ls" style="padding:0 14px 12px"></div></div>' : '');
   } else if (m.step === 'nolive'){
     title = 'Aparat niedostępny';
@@ -1898,10 +1950,10 @@ MODALS.pinfo = function(){
     '<div class="top" style="padding-top:0"><h1 style="font-size:24px;line-height:1.2">' + esc(p.name) + '</h1>' +
     '<div class="sub" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="dot" style="background:' + (c ? pc.dot : '#9CA3AF') + '"></span>' + esc(c ? c.name : 'Bez kategorii') + ' · ' + codeTxt + (p.code ? ' · ' + esc(p.code) : '') + '</div></div>' +
     '<div class="card pad" style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div><div class="label">Cena sprzedaży</div><div style="font-size:34px;font-weight:700;letter-spacing:-.5px;color:' + (k.sale < k.after ? '#B91C1C' : '#111827') + '">' + zl(k.sale) + '</div></div>' +
-    '<div style="text-align:right;font-size:12px;color:#4B5563;line-height:1.4">zakup<br><span style="font-size:14px;font-weight:600;color:#374151">' + zl(k.after) + '</span></div></div>' +
-    '<div class="card">' + row('Cena z WZ (brutto)', zl(p.price)) +
+    '<div style="text-align:right;font-size:12px;color:#4B5563;line-height:1.4">zakup<br><span style="font-size:14px;font-weight:600;color:#374151">' + (p.price > 0 ? zl(k.after) : 'brak') + '</span></div></div>' +
+    '<div class="card">' + (p.price > 0 ? row('Cena z WZ (brutto)', zl(p.price)) : '') +
     row('Rabat · marża', fmt0(k.c.rabat) + '% · ' + fmt0(k.c.marza) + '%' + (k.manual ? ' · cena ręczna' : '')) +
-    row('Zarobek na sztuce', zl(profit), 'color:' + profitColor(profit)) +
+    (p.price > 0 ? row('Zarobek na sztuce', zl(profit), 'color:' + profitColor(profit)) : row('Cena zakupu', 'do uzupełnienia', 'color:#6D28D9')) +
     (last ? row('Ostatnia dostawa', esc(last.date) + (ch != null ? ' · ' + (ch > 0 ? '▲ ' : '▼ ') + pctTxt(ch).replace(/^[+−]/, '') : ''), ch > 0 ? 'color:#9F1239' : (ch < 0 ? 'color:#065F46' : '')) : '') +
     row('Sprzedane w tym miesiącu', fmt0(r2(sold)) + ' szt.') + '</div>' +
     '<div style="padding:0 16px"><button class="btn primary" style="width:100%" data-a="lookstart">' + IC.barcode + 'Skanuj kolejny</button></div>' +
@@ -2055,7 +2107,7 @@ function stopLive(){ if (LIVE.reader){ var r = LIVE.reader; LIVE.reader = null; 
 function scanGot(code){
   if (S.modal && S.modal.fp){ var fp = S.modal.fp, dr = S.modal.draft; setEan(fp, code).then(function(){ S.modal = {type:'product', id:fp, draft:dr}; render(); }); return; }
   if (S.modal && S.modal.ord){ var opp = findByBarcode(code); S.modal = opp ? {type:'ordqty', pid:opp.id} : {type:'ordpick', code:code, q:''}; render(); var oqf = document.getElementById(opp ? 'oq_qty' : 'op_q'); if (oqf){ oqf.focus(); if (oqf.select) oqf.select(); } return; }
-  if (S.modal && S.modal.look){ var lp = findByBarcode(code); S.modal = lp ? {type:'pinfo', id:lp.id} : {type:'scan', step:'unknown', look:true, code:code}; render(); return; }
+  if (S.modal && S.modal.look){ var lp = findByBarcode(code); if (lp){ S.modal = {type:'pinfo', id:lp.id}; render(); return; } stopLive(); S.modal = {type:'newprod', code:code, name:''}; render(); npFocus(); return; }
   if (S.modal && S.modal.sup){ var sp = findByBarcode(code); S.modal = supModalFor(code, sp ? sp.id : null); render(); supFocus(); return; }
   var p = findByBarcode(code);
   S.modal = p ? {type:'scan', step:'qty', pid:p.id, code:code, qty:1} : {type:'scan', step:'assign', code:code};
@@ -2943,6 +2995,30 @@ var A = {
   read: function(){ readWz(); },
   scanstart: function(){ var m0 = S.modal || {}; S.modal = {type:'scan', step:'live', fp:m0.fp, draft:m0.draft, sup:m0.sup, look:m0.look, ord:m0.ord}; render(); },
   lookstart: function(){ S.modal = {type:'scan', step:'live', look:true}; render(); },
+  npnew: function(){ stopLive(); S.modal = {type:'newprod', code:'', name:''}; render(); npFocus(); },
+  nplink: function(el){ var p = S.products.get(el.dataset.id); if (!p) return; var sv = document.getElementById('np_sale'); npLink(p, S.modal.code || ((document.getElementById('np_ean') || {}).value || '').replace(/\s+/g, ''), sv ? parseNum(sv.value) : NaN); },
+  npsave: async function(){
+    var m = S.modal, name = ((document.getElementById('np_name') || {}).value || '').trim(), sale = parseNum((document.getElementById('np_sale') || {}).value);
+    var code = m.code || ((document.getElementById('np_ean') || {}).value || '').replace(/\s+/g, ''), catId = (document.getElementById('np_cat') || {}).value || m.cat;
+    if (!name){ toast('Wpisz nazwę produktu'); var ni = document.getElementById('np_name'); if (ni) ni.focus(); return; }
+    var ex = npExact(name); if (ex){ await npLink(ex, code, sale); return; }
+    if (!(sale > 0)){ toast('Wpisz cenę sprzedaży'); var si = document.getElementById('np_sale'); if (si) si.focus(); return; }
+    if (code && !/^[0-9A-Za-z.\-\/]{3,48}$/.test(code)){ toast('To nie wygląda na kod kreskowy'); return; }
+    var id = prodId('', name), n = 2; while (S.products.get(id)) id = prodId('', name + ' ' + (n++));
+    var p = {id:id, code:'', name:name, price:0, category:catId, manualSale:r2(sale), ean:[], history:[], lastWz:'', createdAt:Date.now()};
+    S.products.set(id, p); if (S.settings.codeCats) S.settings.codeCats[id] = catId;
+    try { await store.saveProduct(p); } catch(e){ toast('Nie udało się zapisać'); return; }
+    if (code) await setEan(id, code);
+    S.modal = {type:'pinfo', id:id}; render();
+    toast('Dodano „' + name + '” – uzupełnij cenę zakupu'); try { fxDone(); } catch(e){}
+  },
+  npcost: async function(el){
+    var p = S.products.get(el.dataset.id); if (!p) return;
+    var v = parseNum((document.getElementById('nc_' + el.dataset.i) || {}).value); if (!(v > 0)){ toast('Wpisz cenę zakupu'); return; }
+    var np = clone(p); np.price = r2(v); np.noRabat = true; np.history = (np.history || []).concat([{date:today(), price:r2(v), wz:'ręcznie'}]);
+    S.products.set(np.id, np); var r = applyCost(np.id, np, false); render();
+    try { await store.saveProduct(np); for (var i = 0; i < r.ch.length; i++) await store.saveWzRec(r.ch[i]); toast('Zapisano cenę zakupu – ' + np.name); try { fxDone(); } catch(e){} } catch(e){ toast('Nie udało się zapisać'); }
+  },
   supwzprod: function(el){ S.modal = {type:'product', id:el.dataset.id, back:S.modal.id}; render(); },
   supwzrabat: async function(el){
     var rec = S.wzs.filter(function(x){ return x.id === S.modal.id; })[0]; if (!rec) return;
@@ -3213,6 +3289,8 @@ document.addEventListener('keydown', function(e){
 document.addEventListener('input', function(e){
   var t = e.target, f = t.dataset && t.dataset.f; if (!f) return;
   if (f === 'mprab'){ mpRecalc(); return; }
+  if (f === 'npname'){ if (S.modal) S.modal.name = t.value; var npm = document.getElementById('np_m'); if (npm) npm.innerHTML = npMatchHtml(t.value); return; }
+  if (f === 'npcat'){ if (S.modal) S.modal.cat = t.value; return; }
   if (f === 'vtamt'){ S.vtAmt = t.value; var vr = document.getElementById('vt_res'); if (vr) vr.innerHTML = vatResHtml(); return; }
   if (f === 'vtrate'){ var rv = parseNum(t.value); if (isFinite(rv) && rv >= 0 && rv <= 100){ S.settings.vatCalcRate = rv; S.vtCustom = true; store.saveSettings().catch(function(){}); } var vr2 = document.getElementById('vt_res'); if (vr2) vr2.innerHTML = vatResHtml(); return; }
   if (f === 'osearch'){ S.osearch = t.value; var ol = document.getElementById('olist'); if (ol){ var tmpo = document.createElement('div'); tmpo.innerHTML = VIEWS.orders(); var nl = tmpo.querySelector('#olist'); if (nl) ol.innerHTML = nl.innerHTML; } return; }
@@ -3491,14 +3569,20 @@ function calcInit(){
   f.innerHTML = '<svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h4"/></svg>';
   document.body.appendChild(f);
   var clampPos = function(x, y){ var w = window.innerWidth, h = window.innerHeight; return {x:Math.max(6, Math.min(w - 64, x)), y:Math.max(30, Math.min(h - 70, y))}; };
+  if (CALC.pos){ CALC.pos.x = (CALC.pos.x + 29) < window.innerWidth / 2 ? 16 : window.innerWidth - 74; }
   var applyPos = function(){ if (!CALC.pos) return; var p = clampPos(CALC.pos.x, CALC.pos.y); f.style.left = p.x + 'px'; f.style.top = p.y + 'px'; f.style.right = 'auto'; f.style.bottom = 'auto'; };
   applyPos(); window.addEventListener('resize', applyPos);
   var st = null;
   f.addEventListener('pointerdown', function(e){ var r = f.getBoundingClientRect(); st = {x:e.clientX, y:e.clientY, l:r.left, t:r.top, mv:false}; try { f.setPointerCapture(e.pointerId); } catch(e2){} });
   f.addEventListener('pointermove', function(e){ if (!st) return; var dx = e.clientX - st.x, dy = e.clientY - st.y; if (!st.mv && Math.abs(dx) + Math.abs(dy) > 8) st.mv = true;
     if (st.mv){ var p = clampPos(st.l + dx, st.t + dy); f.style.left = p.x + 'px'; f.style.top = p.y + 'px'; f.style.right = 'auto'; f.style.bottom = 'auto'; } });
-  f.addEventListener('pointerup', function(){ if (!st) return; var mv = st.mv; st = null; if (mv){ var r = f.getBoundingClientRect(); CALC.pos = {x:r.left, y:r.top}; calcSave(); } else calcOpen(); });
-  f.addEventListener('pointercancel', function(){ st = null; });
+  var snap = function(){ var r = f.getBoundingClientRect(), w = window.innerWidth, x = (r.left + r.width / 2) < w / 2 ? 16 : w - r.width - 16;
+    var p = clampPos(x, r.top); CALC.pos = {x:p.x, y:p.y}; calcSave();
+    f.style.transition = (typeof noMotion === 'function' && noMotion()) ? '' : 'left .28s cubic-bezier(.2,.9,.3,1.25), top .28s ease';
+    f.style.left = p.x + 'px'; f.style.top = p.y + 'px';
+    setTimeout(function(){ f.style.transition = ''; }, 320); };
+  f.addEventListener('pointerup', function(){ if (!st) return; var mv = st.mv; st = null; if (mv) snap(); else calcOpen(); });
+  f.addEventListener('pointercancel', function(){ var mv = st && st.mv; st = null; if (mv) snap(); });
   calcFabPos();
 }
 function splashShow(){
