@@ -159,6 +159,20 @@ body.has-tabs .toast{bottom:160px}
 .ptodo{width:100%;border:none;text-align:left;border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:12px}
 .pact{border:none;text-align:left;color:#fff;border-radius:18px;position:relative;overflow:hidden}
 .pact .bub{position:absolute;border-radius:50%;background:rgba(255,255,255,.11);pointer-events:none}
+#calcfab{position:fixed;right:16px;bottom:calc(24px + env(safe-area-inset-bottom));z-index:35;width:58px;height:58px;border-radius:29px;background:#4F46E5;border:3px solid #fff;box-shadow:0 6px 16px rgba(79,70,229,.45);display:flex;align-items:center;justify-content:center;touch-action:none;-webkit-user-select:none;user-select:none;padding:0}
+#calcov{position:fixed;inset:0;z-index:45;background:rgba(17,24,39,.4);display:flex;align-items:flex-end;justify-content:center}
+#calcov .cs{background:#fff;width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:10px 14px calc(14px + env(safe-area-inset-bottom));max-height:94vh;overflow:auto;animation:sheetup .3s cubic-bezier(.2,.8,.2,1)}
+#calcov .grab{width:40px;height:5px;border-radius:3px;background:#D1D5DB;margin:0 auto 6px;display:block;border:none;padding:0}
+#calcov .keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:8px}
+#calcov .k{height:54px;border-radius:14px;border:none;background:#F3F4F6;font-size:22px;font-weight:600;color:#111827}
+#calcov .k:active{filter:brightness(.92)}
+#calcov .k.op{background:#E0E7FF;color:#3730A3}
+#calcov .k.eq{background:#1E3A8A;color:#fff}
+#calcov .k.fn{background:#E5E7EB;color:#374151;font-size:18px}
+#calcov .tape{background:#EEF2FF;border-radius:14px;padding:10px 12px;margin-top:6px}
+#calcov .tchip{background:#fff;border:1px solid #C7D2FE;border-radius:10px;padding:5px 10px;font-size:16px;font-weight:700;color:#312E81}
+#calcov .hrow{display:flex;justify-content:space-between;width:100%;border:none;background:transparent;font-size:14px;padding:6px 2px;color:#4B5563;text-align:left}
+#calcov .hrow b{color:#111827}
 #splash{position:fixed;inset:0;z-index:70;background:#1D4ED8;display:flex;align-items:center;justify-content:center;transition:opacity .45s ease,visibility .45s}
 #splash.out{opacity:0;visibility:hidden}
 #splash .lg{position:relative;width:130px;height:84px;border-radius:18px;background:rgba(255,255,255,.14);overflow:hidden;animation:splpop .5s cubic-bezier(.2,.8,.2,1) both}
@@ -418,6 +432,7 @@ function render(){
   app.innerHTML = v() + tb + (S.modal ? MODALS[S.modal.type]() : '');
   if (newModal){ var ov = app.querySelector('.overlay'); if (ov) ov.classList.add('anim-in'); }
   if (S._animPanel) countUp();
+  try { calcFabPos(); } catch(e){}
   if (S.view === 'rabat') renderPreview();
   if (S.modal && S.modal.type === 'supscan') supRecalc('');
   if (live) startLive();
@@ -936,18 +951,19 @@ VIEWS.firmahub = function(){
     '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">' + mini('Sprzedaż', fmt(cur.rev) + ' zł') + mini('Zakup', fmt(cur.cost) + ' zł') + mini('Wpłynęło', fmt(cur.paid) + ' zł') + '</div></div>';
   var rcv = receivables(), mst = statsFor('month').total;
   var li = function(a, id, bg, fg, path, title, sub, right){ return '<button class="prow" data-a="' + a + '"' + (id ? ' data-id="' + id + '"' : '') + ' style="padding:12px 14px"><span style="width:38px;height:38px;border-radius:12px;background:' + bg + ';color:' + fg + ';display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + path + '"/></svg></span>' +
-    '<span style="flex:1;min-width:0"><span class="pname" style="display:block;font-weight:600">' + title + '</span><span class="pmeta" style="display:block">' + sub + '</span></span>' + right + IC.chev + '</button>'; };
+    '<span style="flex:1;min-width:0"><span class="pname" style="display:block;font-weight:600">' + title + '</span>' + (sub ? '<span class="pmeta" style="display:block">' + sub + '</span>' : '') + '</span>' + right + IC.chev + '</button>'; };
   return '<div class="top" style="padding-top:28px"><h1>Firma</h1><div class="sub">Zarobek, należności i statystyki</div></div>' + card +
     '<div class="card" style="border-radius:18px;overflow:hidden">' +
-    li('section', 'firma', '#FCE7F3', '#DB2777', 'M2 6h20v12H2zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z', 'Należności', 'klienci są Ci winni', '<span class="big" style="font-size:15px;color:#9D174D">' + zl(rcv.tot.left) + '</span>') +
-    li('section', 'stats', '#EDE9FE', '#7C3AED', 'M3 3v18h18M7 15v3M12 10v8M17 6v12', 'Statystyki', 'zarobek w miesiącu ' + zl(mst.profit) + ' · kategorie, top 5', '') +
-    li('settings', '', '#E0E7FF', '#4F46E5', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8M4.6 9a1.7 1.7 0 0 0-.3-1.8M12 2v2M12 20v2M2 12h2M20 12h2', 'Ustawienia i kopia zapasowa', 'rabaty, marże, dane firmy', '') +
+    li('section', 'firma', '#FCE7F3', '#DB2777', 'M2 6h20v12H2zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z', 'Należności', '', '<span class="big" style="font-size:15px;color:#9D174D">' + zl(rcv.tot.left) + '</span>') +
+    li('section', 'stats', '#EDE9FE', '#7C3AED', 'M3 3v18h18M7 15v3M12 10v8M17 6v12', 'Statystyki', '', '') +
+    li('section', 'vat', '#7C3AED', '#fff', 'M19 5L5 19M6.5 4a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM17.5 15a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z', 'VAT', '', '') +
+    li('settings', '', '#E0E7FF', '#4F46E5', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8M4.6 9a1.7 1.7 0 0 0-.3-1.8M12 2v2M12 20v2M2 12h2M20 12h2', 'Ustawienia i kopia zapasowa', '', '') +
     '</div>';
 };
 function tabBar(){
   var v = S.view;
-  if (['panel', 'firmahub', 'firma', 'firmaclient', 'stats', 'clients', 'client', 'home', 'missing', 'noean', 'orders'].indexOf(v) < 0) return '';
-  var on = (v === 'panel' || v === 'orders') ? 'p' : (['firmahub', 'firma', 'firmaclient', 'stats', 'missing'].indexOf(v) >= 0 ? 'f' : (v === 'clients' || v === 'client') ? 'k' : v === 'home' ? 'c' : '');
+  if (['panel', 'firmahub', 'firma', 'firmaclient', 'stats', 'clients', 'client', 'home', 'missing', 'noean', 'orders', 'vat', 'vatlist'].indexOf(v) < 0) return '';
+  var on = (v === 'panel' || v === 'orders') ? 'p' : (['firmahub', 'firma', 'firmaclient', 'stats', 'missing', 'vat', 'vatlist'].indexOf(v) >= 0 ? 'f' : (v === 'clients' || v === 'client') ? 'k' : v === 'home' ? 'c' : '');
   var ic = function(d, act){ return '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>'; };
   var b = function(k, id, label, d){ return '<button class="' + (on === k ? 'on' : '') + '" data-a="section" data-id="' + id + '"' + (on === k ? ' aria-current="page"' : '') + '>' + ic(d) + label + '</button>'; };
   return '<nav class="tabbar" aria-label="Menu"><div class="in">' +
@@ -1088,6 +1104,66 @@ MODALS.ordqty = function(){
     '<div class="field"><label for="oq_price">Cena za sztukę (zł)</label><input id="oq_price" inputmode="decimal" enterkeyhint="done" value="' + (wp ? fmt(wp.price) : '') + '" placeholder="0,00" style="font-size:20px;font-weight:700"></div>' +
     '<div class="field"><label for="oq_note">Notatka (np. kolor)</label><input id="oq_note" enterkeyhint="done" placeholder="np. czerwony" autocomplete="off"></div></div>' +
     '<div style="padding:0 16px;display:flex;flex-direction:column;gap:10px"><button class="btn primary" style="background:#2563EB" data-a="ordadd" data-next="1">' + IC.barcode + 'Dodaj i skanuj kolejny</button><button class="btn outline" data-a="ordadd">Dodaj</button></div></div></div>';
+};
+/* ===== VAT (Dodaj A / Dodaj B) ===== */
+function vatLists(){ var st = S.settings; if (!st.vatLists) st.vatLists = {A:[], B:[]}; if (!st.vatLists.A) st.vatLists.A = []; if (!st.vatLists.B) st.vatLists.B = []; return st.vatLists; }
+function vatRate(){ var r = S.settings.vatCalcRate; return r != null && isFinite(r) ? r : 23; }
+function vatCalc(a, r, mode){
+  if (!(a > 0)) return null;
+  var b, n, v;
+  if (mode === 'netto'){ n = r2(a); v = r2(a * r / 100); b = r2(n + v); }
+  else { b = r2(a); n = r2(a / (1 + r / 100)); v = r2(b - n); }
+  return {b:b, n:n, v:v, r:r};
+}
+function vatSum(list){ var o = {b:0, n:0, v:0}; list.forEach(function(e){ o.b += e.b; o.n += e.n; o.v += e.v; }); o.b = r2(o.b); o.n = r2(o.n); o.v = r2(o.v); return o; }
+function vatResHtml(){
+  var k = vatCalc(parseNum(S.vtAmt), vatRate(), S.vtMode || 'brutto');
+  var row = function(label, v, fs, col, big){ return '<button class="prow" data-a="vatcopy" data-v="' + (v != null ? fmt(v) : '') + '" style="padding:12px 14px"><span style="flex:1;font-size:15px;color:#4B5563">' + label + '</span><b style="font-size:' + fs + 'px;color:' + col + '">' + (v != null ? zl(v) : '–') + '</b></button>'; };
+  return row('Netto', k && k.n, 26, '#1E3A8A') + row('VAT ' + fmt0(vatRate()) + '%', k && k.v, 20, '#7C3AED') + row('Brutto', k && k.b, 18, '#111827');
+}
+VIEWS.vat = function(){
+  var L = vatLists();
+  var tile = function(id, bg, sub){ var t = vatSum(L[id]);
+    return '<button class="pact" data-a="vatopen" data-id="' + id + '" style="background:' + bg + ';padding:14px;min-height:124px;display:flex;flex-direction:column;justify-content:space-between;gap:10px"><span class="bub" style="right:-18px;bottom:-26px;width:80px;height:80px"></span>' +
+      '<span style="width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800">' + id + '</span>' +
+      '<span><span style="display:block;font-size:17px;font-weight:700">Dodaj ' + id + '</span><span style="display:block;font-size:12px;color:' + sub + '">' + (L[id].length ? L[id].length + ' poz. · VAT ' + zl(t.v) : 'pusta lista') + '</span></span></button>';
+  };
+  return '<div class="nav"><button class="link" data-a="section" data-id="firmahub">' + IC.back + 'Firma</button></div>' +
+    '<div class="top" style="padding-top:4px"><h1>VAT</h1><div class="sub">Dwie osobne listy do liczenia VAT.</div></div>' +
+    '<div class="grid2" style="padding:0 16px">' + tile('A', '#7C3AED', '#EDE9FE') + tile('B', '#4F46E5', '#E0E7FF') + '</div>' +
+    (function(){ var va = vatSum(L.A).v, vb = vatSum(L.B).v, d = r2(va - vb);
+      return '<div style="margin:12px 16px 0;border-radius:18px;background:#1E3A8A;color:#fff;padding:16px;position:relative;overflow:hidden"><span class="bub" style="right:-24px;top:-30px;width:96px;height:96px"></span>' +
+        '<div style="font-size:17px;font-weight:700">R\u00f3\u017cnica</div>' +
+        '<div style="font-size:12px;color:#BFDBFE;margin-top:2px">VAT z A \u2212 VAT z B</div>' +
+        '<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:12px">' +
+          '<span style="font-size:13px;color:#DBEAFE;line-height:1.5">A: ' + zl(va) + '<br>B: ' + zl(vb) + '</span>' +
+          '<b style="font-size:30px;white-space:nowrap;color:' + (d < 0 ? '#FF6B6B' : d > 0 ? '#4ADE80' : '#fff') + '">' + (d > 0 ? '+' : '') + zl(d) + '</b></div></div>'; })();
+};
+VIEWS.vatlist = function(){
+  var id = S.vatList || 'A', list = vatLists()[id], r = vatRate(), mode = S.vtMode || 'brutto';
+  var chip = function(v){ return '<button class="chip' + (Math.abs(r - v) < 0.001 && !S.vtCustom ? ' sel' : '') + '" data-a="vatrate" data-v="' + v + '">' + v + '%</button>'; };
+  var isStd = [23, 8, 5, 0].some(function(v){ return Math.abs(r - v) < 0.001; });
+  var segB = function(m, label){ return '<button class="' + (mode === m ? 'on' : '') + '" data-a="vatmode" data-id="' + m + '">' + label + '</button>'; };
+  var t = vatSum(list);
+  var rows = list.map(function(e, i){
+    return '<div class="prev"><span style="flex:1;min-width:0"><span style="display:block;font-weight:600">' + zl(e.b) + ' brutto</span><span class="small">' + fmt0(e.r) + '% · netto ' + fmt(e.n) + '</span></span><b style="color:#7C3AED;font-size:17px;white-space:nowrap">' + fmt(e.v) + '</b>' +
+      '<button class="icon gray" style="width:34px;height:34px" data-a="vatdel" data-i="' + i + '" aria-label="Usuń pozycję">' + IC.x + '</button></div>';
+  }).join('');
+  return '<div class="nav"><button class="link" data-a="section" data-id="vat">' + IC.back + 'VAT</button></div>' +
+    '<div class="top" style="padding-top:4px"><h1>Dodaj ' + id + '</h1></div>' +
+    '<div class="card pad" style="display:flex;flex-direction:column;gap:10px">' +
+      '<label style="display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:#4B5563">Wpisz liczbę<span style="display:flex;align-items:center;border:2px solid #7C3AED;border-radius:12px;padding:0 14px;height:56px;background:#fff"><input id="vt_amt" data-f="vtamt" inputmode="decimal" enterkeyhint="done" value="' + esc(S.vtAmt || '') + '" placeholder="0,00" style="flex:1;min-width:0;border:none;outline:none;font-size:28px;font-weight:800;background:transparent;padding:0"><span style="font-size:16px;color:#6B7280;font-weight:600">zł</span></span></label>' +
+      '<div class="seg" style="margin:0" role="radiogroup" aria-label="Wpisana kwota">' + segB('brutto', 'to jest brutto') + segB('netto', 'to jest netto') + '</div>' +
+      '<div style="font-size:12px;font-weight:600;color:#4B5563">Stawka VAT</div>' +
+      '<div class="wrap" style="align-items:center">' + chip(23) + chip(8) + chip(5) + chip(0) +
+        '<span class="chip' + (!isStd || S.vtCustom ? ' sel' : '') + '" style="gap:4px">inna:<input id="vt_rate" data-f="vtrate" inputmode="decimal" value="' + (!isStd ? fmt0(r) : '') + '" placeholder="__" aria-label="Inna stawka VAT" style="width:38px;border:none;border-bottom:1px solid #9CA3AF;outline:none;text-align:center;font-size:14px;font-weight:700;background:transparent;padding:0">%</span></div>' +
+    '</div>' +
+    '<div class="card" id="vt_res">' + vatResHtml() + '</div>' +
+    '<div style="padding:0 16px 12px"><button class="btn primary" style="width:100%;background:#7C3AED" data-a="vatadd">+ Dodaj</button></div>' +
+    '<div class="listhead"><span class="label">Zapisane · ' + list.length + '</span>' + (list.length ? '<button class="link" style="min-height:24px;padding:0;font-size:13px;' + (S.vtConfirm ? 'color:#B91C1C' : '') + '" data-a="vatclear">' + (S.vtConfirm ? 'Na pewno wyczyścić?' : 'Wyczyść') + '</button>' : '') + '</div>' +
+    (list.length ? '<div class="card">' + rows + '</div>' +
+      '<div class="card pad" style="background:#EDE9FE"><div class="row"><span style="font-size:15px;font-weight:700;color:#5B21B6">Razem VAT</span><b style="font-size:26px;color:#5B21B6">' + zl(t.v) + '</b></div><div class="small" style="color:#6D28D9;margin-top:2px">netto ' + fmt(t.n) + ' · brutto ' + fmt(t.b) + '</div></div>'
+      : '<div class="card"><div class="empty" style="padding:22px">Wpisz kwotę i dotknij „+ Dodaj”.</div></div>');
 };
 function segHtml(on){
   return '<div class="seg" role="tablist"><button role="tab" aria-selected="' + (on === 'cennik') + '" class="' + (on === 'cennik' ? 'on' : '') + '" data-a="section" data-id="home">Cennik</button>' +
@@ -2583,7 +2659,7 @@ async function wzPdf(id){
     (w.items || []).forEach(function(it, i){
       if (y > H - M - 220) newPage();
       if (i % 2 === 0){ x.fillStyle = '#F6F7F9'; x.fillRect(M - 8, y - 30, W - 2 * M + 16, 44); }
-      var vals = [String(i + 1), it.name + (it.note ? ' (' + it.note + ')' : ''), fmt0(it.qty || 0) + ' szt.', fmt(it.price), fmt(r2((it.qty || 0) * it.price))], cx = M;
+      var vals = [String(i + 1), it.name, fmt0(it.qty || 0) + ' szt.', fmt(it.price), fmt(r2((it.qty || 0) * it.price))], cx = M;
       cols.forEach(function(k, j){ x.font = (j === 4 ? '700 ' : '400 ') + '22px Inter, sans-serif'; x.fillStyle = '#111827'; var tx = fit(vals[j], k.w - 14);
         if (k.r){ x.textAlign = 'right'; x.fillText(tx, cx + k.w - 6, y); x.textAlign = 'left'; } else x.fillText(tx, cx, y); cx += k.w; });
       y += 44;
@@ -2974,6 +3050,19 @@ var A = {
   allnew: function(){ S.wz.changes.forEach(function(x){ x.choice = 'new'; }); render(); },
   save: function(){ saveWz(); },
   product: function(el){ S.modal = {type:'product', id:el.dataset.id}; render(); },
+  vatopen: function(el){ S.vatList = el.dataset.id; S.vtAmt = ''; S.vtConfirm = false; S.vtCustom = false; S.view = 'vatlist'; render(); window.scrollTo(0, 0); var i = document.getElementById('vt_amt'); if (i) i.focus(); },
+  vatmode: function(el){ S.vtMode = el.dataset.id; render(); },
+  vatrate: function(el){ S.settings.vatCalcRate = +el.dataset.v; S.vtCustom = false; store.saveSettings().catch(function(){}); render(); },
+  vatcopy: function(el){ var v = el.dataset.v; if (!v) return; try { navigator.clipboard.writeText(v).then(function(){ toast('Skopiowano: ' + v); }, function(){ toast(v); }); } catch(e){ toast(v); } },
+  vatadd: function(){
+    var k = vatCalc(parseNum(S.vtAmt), vatRate(), S.vtMode || 'brutto'); if (!k){ toast('Wpisz kwotę'); return; }
+    var L = vatLists(), id = S.vatList || 'A';
+    L[id].push({b:k.b, n:k.n, v:k.v, r:k.r, mode:S.vtMode || 'brutto', ts:Date.now()});
+    S.vtAmt = ''; S.vtConfirm = false; render(); store.saveSettings().catch(function(){});
+    toast('Dodano VAT ' + zl(k.v)); var i = document.getElementById('vt_amt'); if (i) i.focus();
+  },
+  vatdel: function(el){ var L = vatLists(), id = S.vatList || 'A'; L[id].splice(+el.dataset.i, 1); render(); store.saveSettings().catch(function(){}); },
+  vatclear: function(){ if (!S.vtConfirm){ S.vtConfirm = true; render(); return; } vatLists()[S.vatList || 'A'] = []; S.vtConfirm = false; render(); store.saveSettings().catch(function(){}); toast('Lista wyczyszczona'); },
   ordnew: function(){ var d = new Date(); d.setDate(d.getDate() + 1); S.ord = {date:fdate(d), items:[], note:'', clientId:null, clientName:''}; S.ordq = ''; S.modal = null; S.view = 'orderedit'; render(); window.scrollTo(0, 0); var i = document.getElementById('oc_in'); if (i) i.focus(); },
   ordopen: function(el){ S.modal = {type:'ordview', id:el.dataset.id}; render(); },
   ordtodo: function(el){ S.view = 'orders'; S.modal = {type:'ordview', id:el.dataset.id}; render(); window.scrollTo(0, 0); },
@@ -3108,6 +3197,7 @@ document.addEventListener('click', function(e){
   var fn = A[el.dataset.a]; if (fn){ e.preventDefault(); fn(el, e); }
 });
 document.addEventListener('keydown', function(e){
+  if (e.key === 'Enter' && !S.modal && e.target && e.target.id === 'vt_amt'){ e.preventDefault(); A.vatadd(); return; }
   if (e.key !== 'Enter' || !S.modal) return;
   if (S.modal.type === 'ordqty' && e.target && /^oq_/.test(e.target.id || '')){ e.preventDefault(); if (e.target.blur) e.target.blur(); A.ordadd({dataset:{}}); return; }
   if (S.modal.type === 'supscan' && e.target && /^sp_/.test(e.target.id || '')){ e.preventDefault(); if (e.target.blur) e.target.blur(); if (e.target.id === 'sp_sale') supSave(true); return; }
@@ -3123,6 +3213,8 @@ document.addEventListener('keydown', function(e){
 document.addEventListener('input', function(e){
   var t = e.target, f = t.dataset && t.dataset.f; if (!f) return;
   if (f === 'mprab'){ mpRecalc(); return; }
+  if (f === 'vtamt'){ S.vtAmt = t.value; var vr = document.getElementById('vt_res'); if (vr) vr.innerHTML = vatResHtml(); return; }
+  if (f === 'vtrate'){ var rv = parseNum(t.value); if (isFinite(rv) && rv >= 0 && rv <= 100){ S.settings.vatCalcRate = rv; S.vtCustom = true; store.saveSettings().catch(function(){}); } var vr2 = document.getElementById('vt_res'); if (vr2) vr2.innerHTML = vatResHtml(); return; }
   if (f === 'osearch'){ S.osearch = t.value; var ol = document.getElementById('olist'); if (ol){ var tmpo = document.createElement('div'); tmpo.innerHTML = VIEWS.orders(); var nl = tmpo.querySelector('#olist'); if (nl) ol.innerHTML = nl.innerHTML; } return; }
   if (f === 'oname'){ S.ordq = t.value; var onb = document.getElementById('on_s'); if (onb) onb.innerHTML = ordSugg(t.value); return; }
   if (f === 'opq'){ S.modal.q = t.value; var osb = document.getElementById('op_s'); if (osb) osb.innerHTML = ordSugg(t.value); return; }
@@ -3261,6 +3353,154 @@ document.addEventListener('change', async function(e){
 });
 
 /* ---------- start ---------- */
+/* ===== Kalkulator (dymek) ===== */
+var CALC = {expr:'', done:false, last:'', hist:[], sum:false, tape:[], edit:null, pos:null, open:false};
+function calcLoad(){ try { var o = JSON.parse(localStorage.getItem('cennikwz2:calc') || 'null'); if (o){ CALC.hist = o.hist || []; CALC.sum = !!o.sum; CALC.tape = o.tape || []; CALC.pos = o.pos || null; } } catch(e){} }
+function calcSave(){ try { localStorage.setItem('cennikwz2:calc', JSON.stringify({hist:CALC.hist.slice(0, 30), sum:CALC.sum, tape:CALC.tape, pos:CALC.pos})); } catch(e){} }
+function calcFmt(n){ if (!isFinite(n)) return 'Błąd'; var r = Math.round(n * 1e8) / 1e8; return String(r).replace('-', '−').replace('.', ','); }
+function calcEval(ex){
+  var t = [], num = '';
+  for (var i = 0; i < ex.length; i++){
+    var ch = ex[i];
+    if ('0123456789,'.indexOf(ch) >= 0) num += ch;
+    else if ('+−×÷'.indexOf(ch) >= 0){
+      if (num === '' || num === '-'){ if (ch === '−' && (t.length === 0 || typeof t[t.length - 1] === 'string')) num = '-'; continue; }
+      t.push(parseFloat(num.replace(',', '.'))); num = ''; t.push(ch);
+    }
+  }
+  if (num !== '' && num !== '-') t.push(parseFloat(num.replace(',', '.')));
+  if (typeof t[t.length - 1] === 'string') t.pop();
+  if (!t.length) return 0;
+  var a = [t[0]];
+  for (var j = 1; j < t.length; j += 2){ var op = t[j], v = t[j + 1];
+    if (op === '×') a[a.length - 1] *= v; else if (op === '÷') a[a.length - 1] = v === 0 ? NaN : a[a.length - 1] / v; else { a.push(op); a.push(v); } }
+  var r = a[0]; for (var k = 1; k < a.length; k += 2) r = a[k] === '+' ? r + a[k + 1] : r - a[k + 1];
+  return r;
+}
+function calcPretty(ex){ return ex.replace(/([+×÷])/g, ' $1 ').replace(/(\d|,)−/g, '$1 − '); }
+function calcHasOp(ex){ return /[+×÷]|\d−/.test(ex); }
+function calcKey(k){
+  var C = CALC, ops = '+−×÷', lastCh = C.expr.slice(-1);
+  if ('0123456789'.indexOf(k) >= 0 || k === '00'){
+    if (C.done){ C.expr = ''; C.done = false; }
+    if (k === '00' && (C.expr === '' || ops.indexOf(C.expr.slice(-1)) >= 0)) k = '0';
+    C.expr += k;
+  } else if (k === ','){
+    if (C.done){ C.expr = ''; C.done = false; }
+    var m = /[0-9,]*$/.exec(C.expr)[0];
+    if (m.indexOf(',') >= 0) return;
+    C.expr += m === '' ? '0,' : ',';
+  } else if (ops.indexOf(k) >= 0){
+    C.done = false;
+    if (C.expr === ''){ if (k === '−') C.expr = '−'; return calcRender(); }
+    if (ops.indexOf(lastCh) >= 0 || lastCh === ','){ C.expr = C.expr.slice(0, -1); if (C.expr === '') return calcRender(); }
+    C.expr += k;
+  } else if (k === 'C'){ C.expr = ''; C.done = false; C.last = ''; }
+  else if (k === 'back'){ if (C.done){ C.done = false; } C.expr = C.expr.slice(0, -1); }
+  else if (k === '%'){
+    var mm = /([0-9,]+)$/.exec(C.expr); if (!mm) return;
+    var v = parseFloat(mm[1].replace(',', '.')) / 100;
+    C.expr = C.expr.slice(0, -mm[1].length) + calcFmt(v).replace('−', ''); C.done = false;
+  } else if (k === '='){
+    if (!C.expr || C.expr === '−') return;
+    var r = calcEval(C.expr);
+    if (!isFinite(r)){ C.last = calcPretty(C.expr); C.expr = ''; C.done = true; calcRender('Błąd'); return; }
+    r = Math.round(r * 1e8) / 1e8;
+    if (calcHasOp(C.expr)) C.hist.unshift({e:calcPretty(C.expr), r:r});
+    C.hist = C.hist.slice(0, 30);
+    if (C.sum) C.tape.push(r);
+    C.last = calcPretty(C.expr) + ' =';
+    C.expr = calcFmt(r); C.done = true;
+    calcSave();
+    try { if (navigator.vibrate) navigator.vibrate(15); } catch(e){}
+  }
+  calcRender();
+}
+function calcUse(v){
+  var C = CALC, ops = '+−×÷', txt = calcFmt(v);
+  if (C.done || C.expr === ''){ C.expr = txt; C.done = false; }
+  else if (ops.indexOf(C.expr.slice(-1)) >= 0) C.expr += txt.replace('−', '');
+  else C.expr = C.expr.replace(/[0-9,]+$/, '') + txt.replace('−', '');
+  calcRender();
+}
+function calcRender(errTxt){
+  var ov = document.getElementById('calcov'); if (!ov) return;
+  var C = CALC, big = errTxt || (C.expr ? calcPretty(C.expr) : '0');
+  var small = C.done ? C.last : (C.expr && calcHasOp(C.expr) && /[0-9]$/.test(C.expr) ? '= ' + calcFmt(calcEval(C.expr)) : '');
+  var fs = big.length > 18 ? 24 : big.length > 12 ? 30 : 40;
+  var tsum = 0; C.tape.forEach(function(x){ tsum += x; });
+  var tape = C.sum ? '<div class="tape"><div class="row"><span style="font-size:12px;font-weight:700;color:#4338CA;text-transform:uppercase;letter-spacing:.5px">Suma</span><span style="display:flex;gap:12px"><button data-c="copy" style="border:none;background:none;color:#4F46E5;font-weight:600;font-size:13px;padding:4px 0">Kopiuj</button><button data-c="zero" style="border:none;background:none;color:#4F46E5;font-weight:600;font-size:13px;padding:4px 0">Wyzeruj sumę</button></span></div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center">' +
+    (C.tape.length ? C.tape.map(function(x, i){
+      var sep = i ? '<span style="color:#6366F1;font-weight:700">+</span>' : '';
+      if (C.edit === i) return sep + '<span class="tchip" style="border:2px solid #4F46E5;padding:3px 4px 3px 8px;display:inline-flex;align-items:center;gap:6px"><input id="calc_ed" inputmode="decimal" value="' + calcFmt(x).replace('−', '-') + '" style="width:76px;border:none;outline:none;font-size:16px;font-weight:700;color:#312E81;background:transparent;padding:0"><button data-c="tdel" data-i="' + i + '" aria-label="Usuń kwotę" style="width:24px;height:24px;border-radius:12px;border:none;background:#FCE7F3;color:#BE185D;font-size:13px;padding:0">✕</button></span>';
+      return sep + '<button class="tchip" data-c="tedit" data-i="' + i + '">' + calcFmt(x) + '</button>';
+    }).join('') + '<span style="color:#6366F1;font-weight:700">+ …</span>' : '<span style="font-size:13px;color:#6366F1">Licz – każdy wynik po „=” doda się tutaj.</span>') + '</div>' +
+    '<div style="font-size:26px;font-weight:800;color:#1E3A8A;margin-top:6px">= ' + calcFmt(tsum) + '</div></div>' : '';
+  var key = function(k, label, cls, aria){ return '<button class="k' + (cls ? ' ' + cls : '') + '" data-c="key" data-k="' + k + '"' + (aria ? ' aria-label="' + aria + '"' : '') + '>' + label + '</button>'; };
+  var hist = C.hist.length ? '<div style="border-top:1px solid #EEF0F3;margin-top:10px;padding-top:6px"><div class="row" style="margin-bottom:2px"><span style="font-size:12px;font-weight:700;color:#6B7280;text-transform:uppercase;letter-spacing:.5px">Historia</span><button data-c="hclear" style="border:none;background:none;color:#1D4ED8;font-size:13px;font-weight:600;padding:4px 0">Wyczyść</button></div>' +
+    C.hist.slice(0, 15).map(function(h, i){ return '<button class="hrow" data-c="huse" data-i="' + i + '"><span>' + esc(h.e) + '</span><b>= ' + calcFmt(h.r) + '</b></button>'; }).join('') + '</div>' : '';
+  ov.innerHTML = '<div class="cs" role="dialog" aria-label="Kalkulator">' +
+    '<div class="row"><button class="link" data-c="close" style="min-height:36px;padding:0">Zamknij</button><button class="grab" data-c="close" aria-label="Zamknij kalkulator"></button>' +
+    '<button role="switch" aria-checked="' + C.sum + '" aria-label="Sumuj wyniki" data-c="sum" class="rsw' + (C.sum ? ' on' : '') + '" style="' + (C.sum ? 'background:#4F46E5' : '') + '"><i></i></button></div>' +
+    tape +
+    '<div style="text-align:right;padding:6px 4px 0"><div style="font-size:16px;color:#6B7280;min-height:22px">' + esc(small) + '</div><div style="font-size:' + fs + 'px;font-weight:700;letter-spacing:-1px;line-height:1.15;word-break:break-all">' + esc(big) + '</div></div>' +
+    '<div class="keys">' + key('C', 'C', 'fn') + key('back', '⌫', 'fn', 'Usuń ostatnią cyfrę') + key('%', '%', 'fn') + key('÷', '÷', 'op', 'Dziel') +
+    key('7', '7') + key('8', '8') + key('9', '9') + key('×', '×', 'op', 'Razy') +
+    key('4', '4') + key('5', '5') + key('6', '6') + key('−', '−', 'op', 'Minus') +
+    key('1', '1') + key('2', '2') + key('3', '3') + key('+', '+', 'op', 'Plus') +
+    key('0', '0') + key('00', '00') + key(',', ',') + key('=', '=', 'eq', 'Równa się') + '</div>' + hist + '</div>';
+  var ed = document.getElementById('calc_ed');
+  if (ed){ ed.focus(); if (ed.select) ed.select();
+    var commit = function(){ if (CALC.edit == null) return; var v = parseFloat(String(ed.value).replace(/\s/g, '').replace('−', '-').replace(',', '.')); if (isFinite(v)) CALC.tape[CALC.edit] = Math.round(v * 1e8) / 1e8; CALC.edit = null; calcSave(); calcRender(); };
+    ed.addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); commit(); } });
+    ed.addEventListener('blur', function(){ setTimeout(commit, 120); });
+  }
+}
+function calcOpen(){
+  if (document.getElementById('calcov')) return;
+  var ov = document.createElement('div'); ov.id = 'calcov';
+  ov.addEventListener('click', function(e){
+    if (e.target === ov){ calcClose(); return; }
+    var b = e.target.closest('[data-c]'); if (!b) return;
+    var c = b.dataset.c, C = CALC;
+    if (c === 'key') calcKey(b.dataset.k);
+    else if (c === 'close') calcClose();
+    else if (c === 'sum'){ C.sum = !C.sum; calcSave(); calcRender(); }
+    else if (c === 'zero'){ C.tape = []; C.edit = null; calcSave(); calcRender(); }
+    else if (c === 'copy'){ var t = 0; C.tape.forEach(function(x){ t += x; }); var txt = calcFmt(t).replace('−', '-');
+      try { navigator.clipboard.writeText(txt).then(function(){ toast('Skopiowano: ' + txt); }, function(){ toast('Suma: ' + txt); }); } catch(e2){ toast('Suma: ' + txt); } }
+    else if (c === 'tedit'){ C.edit = +b.dataset.i; calcRender(); }
+    else if (c === 'tdel'){ C.tape.splice(+b.dataset.i, 1); C.edit = null; calcSave(); calcRender(); }
+    else if (c === 'hclear'){ C.hist = []; calcSave(); calcRender(); }
+    else if (c === 'huse'){ var h = C.hist[+b.dataset.i]; if (h) calcUse(h.r); }
+  });
+  document.body.appendChild(ov); CALC.open = true; calcRender();
+  var f = document.getElementById('calcfab'); if (f) f.style.display = 'none';
+}
+function calcClose(){ var ov = document.getElementById('calcov'); if (ov) ov.remove(); CALC.open = false; CALC.edit = null; var f = document.getElementById('calcfab'); if (f) f.style.display = ''; calcFabPos(); }
+function calcFabPos(){
+  var f = document.getElementById('calcfab'); if (!f || CALC.pos) return;
+  var tabs = document.body.classList.contains('has-tabs'), bar = !!document.querySelector('#app .bottombar');
+  f.style.bottom = 'calc(' + (tabs && bar ? 162 : tabs ? 92 : bar ? 104 : 24) + 'px + env(safe-area-inset-bottom))';
+}
+function calcInit(){
+  calcLoad();
+  if (document.getElementById('calcfab')) return;
+  var f = document.createElement('button'); f.id = 'calcfab'; f.setAttribute('aria-label', 'Kalkulator');
+  f.innerHTML = '<svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h4"/></svg>';
+  document.body.appendChild(f);
+  var clampPos = function(x, y){ var w = window.innerWidth, h = window.innerHeight; return {x:Math.max(6, Math.min(w - 64, x)), y:Math.max(30, Math.min(h - 70, y))}; };
+  var applyPos = function(){ if (!CALC.pos) return; var p = clampPos(CALC.pos.x, CALC.pos.y); f.style.left = p.x + 'px'; f.style.top = p.y + 'px'; f.style.right = 'auto'; f.style.bottom = 'auto'; };
+  applyPos(); window.addEventListener('resize', applyPos);
+  var st = null;
+  f.addEventListener('pointerdown', function(e){ var r = f.getBoundingClientRect(); st = {x:e.clientX, y:e.clientY, l:r.left, t:r.top, mv:false}; try { f.setPointerCapture(e.pointerId); } catch(e2){} });
+  f.addEventListener('pointermove', function(e){ if (!st) return; var dx = e.clientX - st.x, dy = e.clientY - st.y; if (!st.mv && Math.abs(dx) + Math.abs(dy) > 8) st.mv = true;
+    if (st.mv){ var p = clampPos(st.l + dx, st.t + dy); f.style.left = p.x + 'px'; f.style.top = p.y + 'px'; f.style.right = 'auto'; f.style.bottom = 'auto'; } });
+  f.addEventListener('pointerup', function(){ if (!st) return; var mv = st.mv; st = null; if (mv){ var r = f.getBoundingClientRect(); CALC.pos = {x:r.left, y:r.top}; calcSave(); } else calcOpen(); });
+  f.addEventListener('pointercancel', function(){ st = null; });
+  calcFabPos();
+}
 function splashShow(){
   if (noMotion()) return;
   var d = document.createElement('div'); d.id = 'splash'; d.setAttribute('aria-hidden', 'true');
@@ -3274,6 +3514,7 @@ function splashShow(){
 }
 async function start(){
   splashShow();
+  try { calcInit(); } catch(e){}
   try { await store.init(); S.view = 'panel'; }
   catch(e){ S.view = 'error'; }
   render();
