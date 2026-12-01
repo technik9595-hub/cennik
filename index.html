@@ -181,9 +181,15 @@ body.has-tabs .toast{bottom:160px}
 @keyframes splpop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
 @keyframes splsweep{0%{top:4%}50%{top:90%}100%{top:4%}}
 @media (prefers-reduced-motion: reduce){.tabbar .scb .l{animation:none;top:46%}.scantile .sw{animation:none;top:46%}.scanflash,.donecheck,.itemin,.pbar,.pulse-red,.overlay.anim-in,.overlay.anim-in .sheet,.shake{animation:none!important}.donecheck{display:none}}
+#rotlock{display:none;position:fixed;inset:0;z-index:9999;background:linear-gradient(160deg,#1E3A8A,#4F46E5);align-items:center;justify-content:center}
+#rotlock svg{animation:rotback 1.8s ease-in-out infinite}
+@keyframes rotback{0%,20%{transform:rotate(90deg)}60%,100%{transform:rotate(0deg)}}
+@media (orientation:landscape) and (max-height:520px){#rotlock{display:flex}}
+@media (prefers-reduced-motion:reduce){#rotlock svg{animation:none}}
 </style>
 </head>
 <body>
+<div id="rotlock" aria-label="Obróć telefon pionowo" role="img"><svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18.5h2"/></svg></div>
 <div id="app"><div class="empty"><div class="spin" style="margin:40px auto 16px"></div>Wczytywanie…</div></div>
 <input type="file" id="fileCam" accept="image/*" capture="environment" class="vh" aria-label="Zrób zdjęcie WZ">
 <input type="file" id="fileLib" accept="image/*" multiple class="vh" aria-label="Wybierz zdjęcia WZ">
@@ -1392,8 +1398,8 @@ VIEWS.review = function(){
     '<div style="display:flex;gap:8px;margin-top:4px"><input id="newcat" class="f name" style="border-bottom:1px solid #D1D5DB" placeholder="Nazwa nowej kategorii" aria-label="Nazwa nowej kategorii"><button class="link b" data-a="addcat">Dodaj</button></div>' : '';
   var rows = items.map(itemHtml).join('');
   if (w.written) return '<div class="nav"><button class="link" data-a="cancelwz">' + IC.back + 'Anuluj</button></div>' +
-    '<div class="top" style="padding-top:4px"><h1>Napisz WZ</h1><div class="sub" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Nr <input data-f="wznum" value="' + esc(w.number) + '" aria-label="Numer WZ" style="width:110px;border:1px solid #D1D5DB;border-radius:8px;height:34px;padding:0 8px"> · data <input data-f="wzdate" value="' + esc(w.date) + '" aria-label="Data WZ" style="width:110px;border:1px solid #D1D5DB;border-radius:8px;height:34px;padding:0 8px"></div></div>' +
-    clientCard() + payCard() + rows +
+    '<div class="top" style="padding-top:4px"><h1>' + (w.editId ? 'Edytuj WZ' : 'Napisz WZ') + '</h1><div class="sub" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">Nr <input data-f="wznum" value="' + esc(w.number) + '" aria-label="Numer WZ" style="width:110px;border:1px solid #D1D5DB;border-radius:8px;height:34px;padding:0 8px"> · data <input data-f="wzdate" value="' + esc(w.date) + '" aria-label="Data WZ" style="width:110px;border:1px solid #D1D5DB;border-radius:8px;height:34px;padding:0 8px"></div></div>' +
+    clientCard() + (w.editId ? '' : payCard()) + rows +
     '<div style="padding:4px 16px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><button class="btn primary" style="min-height:52px;font-size:15px" data-a="scanstart">' + IC.barcode + 'Skanuj kod</button><button class="btn outline" style="min-height:52px;font-size:15px" data-a="additem">+ Dodaj produkt</button></div>' +
     '<div style="padding:6px 16px 0;text-align:center"><button class="link" style="min-height:36px;font-size:14px" data-a="scantype">Wpisz kod kreskowy ręcznie</button></div>' +
     '<div class="sub" style="padding:10px 20px 0;text-align:center">Razem: <b style="color:#111827">' + zl(wzItemsTotal()) + '</b></div>' +
@@ -1420,7 +1426,7 @@ function reviewFoot(){
   var cProb = S.wz.type === 'client' ? (clientProblem() || (S.wz.pay && S.wz.pay.mode === 'part' && !(S.wz.pay.amount > 0) ? 'Wpisz, ile zapłacono' : '')) : '';
   var pend = S.wz.type === 'client' ? items.filter(function(i){ return i.matchState === 'pending'; }).length : 0;
   var info = cProb ? cProb : pend ? 'Potwierdź dopasowanie produktów (' + pend + ')' : !items.length ? 'Dodaj pozycje' : !missing ? 'Wszystko gotowe' : noCat === missing ? noCat + ' poz. bez kategorii' : 'Uzupełnij zaznaczone pozycje (' + missing + ')';
-  return '<div class="hint">' + esc(info) + '</div><button class="btn primary" data-a="accept"' + (missing || !items.length || cProb ? ' disabled' : '') + '>' + (S.wz.written ? 'Zapisz WZ' : 'Akceptuję WZ') + '</button>';
+  return '<div class="hint">' + esc(info) + '</div><button class="btn primary" data-a="accept"' + (missing || !items.length || cProb ? ' disabled' : '') + '>' + (S.wz.editId ? 'Zapisz zmiany' : S.wz.written ? 'Zapisz WZ' : 'Akceptuję WZ') + '</button>';
 }
 
 function transferBtn(w){
@@ -2137,6 +2143,7 @@ MODALS.wzdetail = function(){
   return '<div class="overlay" data-a="closemodal"><div class="sheet" data-stop="1" role="dialog" aria-label="Szczegóły WZ">' +
     '<div class="nav"><button class="link" data-a="closemodal">Zamknij</button></div>' +
     '<div class="top" style="padding-top:0"><div class="sub" style="margin:0 0 4px">' + esc(c ? c.name : '') + ' · ' + esc(w.date || '') + '</div><h1 style="font-size:24px">' + (w.number ? 'WZ ' + esc(w.number) : 'WZ bez numeru') + '</h1></div>' +
+    '<div style="padding:0 16px 12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><button class="btn primary" style="min-height:48px;font-size:15px" data-a="wzprev" data-id="' + esc(w.id) + '">Podgląd WZ</button><button class="btn outline" style="min-height:48px;font-size:15px" data-a="wzedit" data-id="' + esc(w.id) + '">Edytuj WZ</button></div>' +
     (function(){ var pd0 = pdate(w.date), iso = pd0 ? pd0.getFullYear() + '-' + pad(pd0.getMonth() + 1) + '-' + pad(pd0.getDate()) : '';
       return '<div class="card"><div class="field"><label for="wd_date">Data WZ</label><div style="display:flex;gap:8px"><input id="wd_date" type="date" value="' + iso + '" style="flex:1;min-width:0;font-size:17px"><button class="btn outline" style="flex:0 0 auto;min-height:44px;font-size:15px;padding:0 14px" data-a="wzdatesave">Zmień datę</button></div></div></div>'; })() +
     '<div class="card pad"><div class="grid2" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="box"><div class="k">Sprzedaż</div><div class="v" style="font-size:16px">' + zl(t.rev) + '</div></div><div class="box"><div class="k">Zakup</div><div class="v" style="font-size:16px">' + zl(t.cost) + '</div></div><div class="box"><div class="k">Zarobek</div><div class="v" style="font-size:16px;color:' + profitColor(t.profit) + '">' + zl(t.profit) + '</div></div></div></div>' +
@@ -2444,6 +2451,21 @@ function rememberCats(){
   var m = S.settings.codeCats || (S.settings.codeCats = {});
   S.wz.items.forEach(function(it){ m[prodId(it.code, it.name)] = it.category; });
 }
+async function saveWzEdit(old, c, date){
+  var w = S.wz, rec = clone(old), wtot = wzItemsTotal();
+  if (old.client !== c.id){ var oc = S.clients.get(old.client); if (oc){ var noc = clone(oc); noc.wzCount = Math.max(0, (noc.wzCount || 1) - 1); S.clients.set(noc.id, noc); try { await store.saveClient(noc); } catch(e){} } }
+  rec.client = c.id; rec.number = w.number || ''; rec.date = date; rec.editedAt = Date.now();
+  rec.items = w.items.map(function(it){ var id = prodId(it.code, it.name), mp = S.products.get(id);
+    var cost = (it.origId === id && it.origCost != null) ? it.origCost : (mp ? calcP(mp).after : null);
+    return {id:id, code:it.code, name:it.name, category:it.category, qty:it.qty || 0, price:it.price, cost:cost, note:it.note || undefined}; });
+  var oldTot = wzTotals(old).rev;
+  rec.payments = (rec.payments || []).map(function(x){ return (x.auto && Math.abs(x.amount - oldTot) < 0.005) ? Object.assign({}, x, {amount:wtot, date:date}) : x; });
+  S.wzs = S.wzs.map(function(x){ return x.id === rec.id ? rec : x; });
+  try { await store.saveWzRec(rec); } catch(e2){ toast('Nie zapisałem zmian WZ'); }
+  S.wz = null; S.clientId = c.id; S.ctab = 'all'; S.csearch = ''; S.cview = 'historia'; S.view = 'client'; S.modal = {type:'wzdetail', id:rec.id};
+  render(); window.scrollTo(0, 0); try { fxDone(); } catch(e){}
+  var p = wzPay(rec); toast('Zapisano zmiany w WZ ' + (rec.number || '') + (p.left > 0.004 && !rec.transfer ? ' · do zapłaty ' + zl(p.left) : ''));
+}
 async function saveClientWz(){
   var w = S.wz, date = w.date || today(), ts = Date.now(), k = w.client, r = w.recipient || {};
   var choice = {}; (w.changes || []).forEach(function(x){ choice[x.k] = x.choice; });
@@ -2470,7 +2492,9 @@ async function saveClientWz(){
     old.date = date;
     old.history = (old.history || []).concat([h]).slice(-15);
   });
-  c.lastWzDate = date; c.wzCount = (c.wzCount || 0) + 1;
+  var old = w.editId ? S.wzs.filter(function(x){ return x.id === w.editId; })[0] : null;
+  if (old){ if (old.client !== c.id){ c.lastWzDate = date; c.wzCount = (c.wzCount || 0) + 1; } }
+  else { c.lastWzDate = date; c.wzCount = (c.wzCount || 0) + 1; }
   S.view = 'saving'; S.saving = {done:0, total:2}; render();
   try {
     rememberCats();
@@ -2478,6 +2502,7 @@ async function saveClientWz(){
     S.clients.set(c.id, c);
     await store.saveClient(c); S.saving.done++;
     if (store.mode === 'local') store.saveLocal();
+    if (old) return await saveWzEdit(old, c, date);
     var pay = w.pay || {mode:'paid'}, wtot = wzItemsTotal(), pays = [];
     if (pay.mode === 'paid' && wtot > 0) pays.push({amount:wtot, method:'gotówka', date:date, ts:ts, auto:true});
     if (pay.mode === 'part' && pay.amount > 0) pays.push({amount:r2(Math.min(pay.amount, wtot)), method:'gotówka', date:date, ts:ts});
@@ -2676,6 +2701,29 @@ async function capSave(next){
   try { await store.saveClient(c); toast((old ? 'Zmieniono: ' : 'Dodano: ') + entry.name + ' – ' + zl(v)); } catch(e){ toast('Nie udało się zapisać'); }
 }
 
+function wzPayTxt(w, p){ return p.status === 'paid' ? (p.transferDone ? 'Zapłacono przelewem' : 'Zapłacono gotówką') : w.transfer ? 'Płatność: przelew, termin ' + p.due : p.paid > 0 ? 'Wpłacono ' + zl(p.paid) + ', do zapłaty ' + zl(p.left) + ' do ' + p.due : 'Nie zapłacono – do zapłaty do ' + p.due; }
+/* ----- podgląd WZ w aplikacji ----- */
+MODALS.wzprev = function(){
+  var w = S.wzs.filter(function(x){ return x.id === S.modal.id; })[0]; if (!w) return '';
+  var c = S.clients.get(w.client), t = wzTotals(w), p = wzPay(w), rn = c && c.recipientNames && c.recipientNames[0];
+  var rows = (w.items || []).map(function(it, i){
+    return '<tr style="background:' + (i % 2 ? '#fff' : '#F6F7F9') + '"><td style="padding:7px 4px;color:#6B7280;vertical-align:top">' + (i + 1) + '</td><td style="padding:7px 4px;word-break:break-word">' + esc(it.name) + '</td><td style="padding:7px 4px;text-align:right;white-space:nowrap">' + fmt0(it.qty || 0) + '</td><td style="padding:7px 4px;text-align:right;white-space:nowrap">' + fmt(it.price) + '</td><td style="padding:7px 4px;text-align:right;white-space:nowrap;font-weight:700">' + fmt(r2((it.qty || 0) * it.price)) + '</td></tr>';
+  }).join('');
+  var th = function(t0, r){ return '<th style="padding:6px 4px;font-size:11px;font-weight:600;color:#4B5563;text-align:' + (r ? 'right' : 'left') + ';border-bottom:2px solid #111827;white-space:nowrap">' + t0 + '</th>'; };
+  return '<div class="overlay" data-a="closemodal"><div class="sheet" data-stop="1" role="dialog" aria-label="Podgląd WZ" style="background:#E5E7EB">' +
+    '<div class="nav"><button class="link" data-a="wzdetail" data-id="' + esc(w.id) + '">' + IC.back + 'WZ</button><button class="link b" data-a="wzedit" data-id="' + esc(w.id) + '">Edytuj</button></div>' +
+    '<div style="margin:0 12px 14px;background:#fff;border-radius:6px;box-shadow:0 4px 18px rgba(17,24,39,.15);padding:20px 16px 22px;color:#111827;font-size:13px">' +
+      (S.settings.firm ? '<div style="font-size:12px;font-weight:600;color:#374151;margin-bottom:6px">' + esc(S.settings.firm) + '</div>' : '') +
+      '<div style="display:flex;justify-content:space-between;align-items:flex-end;gap:10px"><div style="font-size:24px;font-weight:800">WZ ' + esc(w.number || '') + '</div><div style="font-size:12px;color:#374151;text-align:right">' + esc(c && c.town ? c.town + ', ' : '') + esc(w.date || '') + '</div></div>' +
+      '<div style="margin-top:16px;font-size:11px;font-weight:600;color:#4B5563;letter-spacing:.5px">ODBIORCA</div>' +
+      '<div style="font-size:16px;font-weight:700;margin-top:2px">' + esc(rn || (c ? c.name : '')) + '</div>' + (rn ? '<div style="font-size:12px;color:#374151">' + esc(c.name) + '</div>' : '') +
+      '<table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:12.5px;table-layout:auto"><thead><tr>' + th('Lp.') + th('Nazwa towaru') + th('Ilość', 1) + th('Cena', 1) + th('Wartość', 1) + '</tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<div style="border-top:2px solid #111827;margin-top:6px;padding-top:10px;text-align:right"><div style="font-size:17px;font-weight:800">Razem brutto: ' + zl(t.rev) + '</div><div style="font-size:12px;color:#374151;margin-top:4px">' + esc(wzPayTxt(w, p)) + '</div></div>' +
+      '<div style="display:flex;justify-content:space-between;gap:20px;margin-top:40px"><div style="flex:1;border-top:1px solid #9CA3AF;padding-top:4px;font-size:11px;color:#4B5563">Wydał</div><div style="flex:1;border-top:1px solid #9CA3AF;padding-top:4px;font-size:11px;color:#4B5563;text-align:right">Odebrał</div></div>' +
+    '</div>' +
+    '<div style="padding:0 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><button class="btn primary" style="min-height:48px;font-size:15px" data-a="wzedit" data-id="' + esc(w.id) + '">Edytuj WZ</button><button class="btn outline" style="min-height:48px;font-size:15px;background:#fff" data-a="wzpdf" data-id="' + esc(w.id) + '">Pobierz PDF</button></div>' +
+    '</div></div>';
+};
 async function wzPdf(id){
   var w = S.wzs.filter(function(x){ return x.id === id; })[0]; if (!w) return;
   var c = S.clients.get(w.client), p = wzPay(w), t = wzTotals(w);
@@ -2719,7 +2767,7 @@ async function wzPdf(id){
     y += 10; x.fillStyle = '#111827'; x.fillRect(M, y, W - 2 * M, 2); y += 50;
     x.font = '700 32px Inter, sans-serif'; x.textAlign = 'right'; x.fillText('Razem brutto: ' + zl(t.rev), W - M, y); y += 46;
     x.font = '400 22px Inter, sans-serif'; x.fillStyle = '#374151';
-    var payTxt = p.status === 'paid' ? (p.transferDone ? 'Zapłacono przelewem' : 'Zapłacono gotówką') : w.transfer ? 'Płatność: przelew, termin ' + p.due : p.paid > 0 ? 'Wpłacono ' + zl(p.paid) + ', do zapłaty ' + zl(p.left) + ' do ' + p.due : 'Nie zapłacono – do zapłaty do ' + p.due;
+    var payTxt = wzPayTxt(w, p);
     x.fillText(payTxt, W - M, y); x.textAlign = 'left';
     y = Math.max(y + 140, H - M - 80);
     x.fillStyle = '#9CA3AF'; x.fillRect(M, y, 360, 2); x.fillRect(W - M - 360, y, 360, 2);
@@ -2927,8 +2975,9 @@ var A = {
   openclient: function(el){ S.clientId = el.dataset.id; S.ctab = 'all'; S.csearch = ''; S.cview = 'ceny'; S.view = 'client'; render(); window.scrollTo(0, 0); },
   ctab: function(el){ S.ctab = el.dataset.id; render(); },
   cancelwz: function(){
-    var pc = S.wz && S.wz.presetClient;
+    var pc = S.wz && S.wz.presetClient, eid = S.wz && S.wz.editId;
     S.wz = null;
+    if (eid && pc && S.clients.get(pc)){ S.clientId = pc; S.cview = 'historia'; S.view = 'client'; S.modal = {type:'wzdetail', id:eid}; render(); return; }
     if (pc && S.clients.get(pc)){ S.clientId = pc; S.view = 'client'; } else S.view = 'panel';
     render(); window.scrollTo(0, 0);
   },
@@ -3068,6 +3117,23 @@ var A = {
     if (next){ S.modal = {type:'scan', step:'live'}; render(); }
   },
   wzpdf: function(el){ wzPdf(el.dataset.id); },
+  wzprev: function(el){ S.modal = {type:'wzprev', id:el.dataset.id}; render(); },
+  wzedit: function(el){
+    var rec = S.wzs.filter(function(x){ return x.id === el.dataset.id; })[0]; if (!rec) return;
+    S.modal = null; S.lastType = 'client';
+    S.wz = {images:[], type:'client', written:true, editId:rec.id, number:rec.number || '', date:rec.date || today(), merged:'', recipient:{}, priceMode:'brutto', vat:23, pay:{mode:'keep'}, presetClient:rec.client};
+    S.wz.items = (rec.items || []).map(function(i){
+      var p = S.products.get(i.id), it;
+      if (p){ it = makeItem(p.code || '', p.name, null, [], null); applyProduct(it, p); }
+      else { it = makeItem(i.code || '', i.name, null, [], null); it.category = i.category; it.matchState = 'none'; }
+      it.name = i.name; it.code = i.code || it.code || ''; if (i.category) it.category = i.category;
+      it.price = i.price; it.qty = i.qty; it.prices = []; it.readName = i.name; it.note = i.note || ''; it.origId = i.id; it.origCost = i.cost;
+      return it;
+    });
+    if (!S.wz.items.length) S.wz.items = [makeItem('', '', null, [], null)];
+    S.wz.client = S.clients.get(rec.client) ? {mode:'existing', id:rec.client} : {mode:'none', name:''};
+    S.view = 'review'; render(); window.scrollTo(0, 0);
+  },
   writewz: function(){
     var d = new Date(), yy = d.getFullYear(), n = 0;
     S.wzs.forEach(function(w){ if (!w.written || String(w.date || '').slice(6) !== String(yy)) return; var k = parseInt(String(w.number || ''), 10); n = Math.max(n, isFinite(k) ? k : 0); });
@@ -3596,7 +3662,9 @@ function splashShow(){
     setTimeout(function(){ d.remove(); }, 500);
   }, 1800);
 }
+function lockPortrait(){ try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('portrait').catch(function(){}); } catch(e){} }
 async function start(){
+  lockPortrait();
   splashShow();
   try { calcInit(); } catch(e){}
   try { await store.init(); S.view = 'panel'; }
