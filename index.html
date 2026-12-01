@@ -1074,7 +1074,7 @@ VIEWS.orderedit = function(){
   return '<div class="nav"><button class="link" data-a="ordcancel">' + IC.back + 'Anuluj</button><button class="link b" data-a="ordsave">Zapisz</button></div>' +
     '<div class="top" style="padding-top:4px"><h1>' + (o.id ? 'Edytuj zamówienie' : 'Nowe zamówienie') + '</h1></div>' +
     '<div class="card"><div class="field"><label for="oc_in">Klient</label><input id="oc_in" data-f="ordclient" value="' + esc(cval) + '" placeholder="Wpisz lub wybierz klienta" autocomplete="off" autocapitalize="words"><div class="wrap" id="oc_s">' + ordClientSugg(o.clientId ? '' : cval) + '</div></div>' +
-    '<div class="field"><label for="od_date">Na kiedy</label><div class="wrap">' + dchip(1, 'Jutro') + dchip(2, 'Pojutrze') + dchip(7, 'Za tydzień') + '</div><input id="od_date" type="date" value="' + iso + '"><span class="small">' + esc(ordDayLabel(o.date)) + '</span></div></div>' +
+    '<div class="field"><label for="od_date">Na kiedy</label><div class="wrap">' + dchip(0, 'Dziś') + dchip(1, 'Jutro') + dchip(2, 'Pojutrze') + dchip(7, 'Za tydzień') + '</div><input id="od_date" type="date" value="' + iso + '"><span class="small">' + esc(ordDayLabel(o.date)) + '</span></div></div>' +
     '<div class="listhead"><span class="label">Produkty</span><span class="label">' + o.items.length + ' poz.</span></div>' +
     '<div class="card">' + (rows || '<div class="empty" style="padding:24px">Dodaj produkty skanerem albo z cennika.</div>') + '</div>' +
     '<div class="card"><div class="field"><label for="on_q">Dodaj produkt</label><div style="display:flex;gap:8px">' +
@@ -2135,9 +2135,10 @@ MODALS.info = function(){
 MODALS.wzdetail = function(){
   var w = S.wzs.filter(function(x){ return x.id === S.modal.id; })[0]; if (!w) return '';
   var t = wzTotals(w), c = S.clients.get(w.client);
-  var rows = (w.items || []).map(function(i){
+  var rows = (w.items || []).map(function(i, idx){
     var pr = i.cost != null ? r2((i.price - i.cost) * (i.qty || 0)) : null;
-    return '<div class="prev" style="align-items:flex-start"><span style="flex:1;min-width:0"><span style="display:block;font-weight:500">' + esc(i.name) + '</span><span class="small" style="white-space:normal">' + fmt0(i.qty) + ' × ' + fmt(i.price) + ' zł · zakup ' + (i.cost != null ? fmt(i.cost) + ' zł' : '<b style="color:#8A4300">brak w cenniku</b>') + '</span></span>' +
+    var nw = wzCostNew(i);
+    return '<div class="prev" style="align-items:flex-start"><span style="flex:1;min-width:0"><span style="display:block;font-weight:500">' + esc(i.name) + '</span><span class="small" style="white-space:normal">' + fmt0(i.qty) + ' × ' + fmt(i.price) + ' zł · <button class="link" style="min-height:28px;padding:0 2px;font-size:12px;display:inline;text-decoration:underline dotted" data-a="costedit" data-i="' + idx + '">zakup ' + (i.cost != null ? fmt(i.cost) + ' zł' : 'brak') + '</button>' + (nw != null ? ' <b style="color:#6D28D9">→ ' + fmt(nw) + ' zł</b>' : '') + '</span></span>' +
       '<b style="white-space:nowrap;color:' + (pr == null ? '#6B7280' : profitColor(pr)) + '">' + (pr == null ? '–' : zl(pr)) + '</b></div>';
   }).join('');
   return '<div class="overlay" data-a="closemodal"><div class="sheet" data-stop="1" role="dialog" aria-label="Szczegóły WZ">' +
@@ -2157,7 +2158,7 @@ MODALS.wzdetail = function(){
         '<div style="padding:0 14px 10px"><button class="link" style="min-height:32px;font-size:13px;padding:0" data-a="settransfer" data-id="' + esc(w.id) + '">' + (w.transfer ? 'To nie był przelew' : 'Oznacz jako płatność przelewem') + '</button></div>' +
         ((w.payments || []).length ? '<div style="padding:0 14px 10px"><button class="link" style="min-height:32px;font-size:13px;color:#B91C1C;padding:0" data-a="payundo" data-id="' + esc(w.id) + '">Cofnij ostatnią wpłatę</button></div>' : '') + '</div>';
     })() +
-    (t.miss ? '<div style="padding:0 16px 10px"><button class="btn outline" style="width:100%;font-size:15px" data-a="fillcost">Uzupełnij brakujące ceny zakupu z cennika</button></div>' : '') +
+    (function(){ var nd = (w.items || []).filter(function(i){ return wzCostNew(i) != null; }).length; return nd ? '<div style="padding:0 16px 10px"><button class="btn primary" style="width:100%;font-size:15px;background:#6D28D9" data-a="costsync">Zaktualizuj ceny zakupu z cennika (' + nd + ')</button></div>' : ''; })() +
     '<div style="padding:0 16px 10px"><button class="btn outline" style="width:100%" data-a="wzpdf" data-id="' + esc(w.id) + '">Pobierz WZ (PDF)</button></div>' +
     '<div style="padding:0 16px"><button class="btn danger" style="width:100%" data-a="delwz">' + (S.modal.confirm ? 'Na pewno usunąć tę WZ z historii?' : 'Usuń WZ z historii') + '</button></div>' +
     '</div></div>';
@@ -2724,6 +2725,21 @@ MODALS.wzprev = function(){
     '<div style="padding:0 16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><button class="btn primary" style="min-height:48px;font-size:15px" data-a="wzedit" data-id="' + esc(w.id) + '">Edytuj WZ</button><button class="btn outline" style="min-height:48px;font-size:15px;background:#fff" data-a="wzpdf" data-id="' + esc(w.id) + '">Pobierz PDF</button></div>' +
     '</div></div>';
 };
+function wzCostNew(i){ var mp = S.products.get(i.id); if (!mp || !(mp.price > 0)) return null; var a = calcP(mp).after; return (i.cost == null || Math.abs(i.cost - a) >= 0.005) ? a : null; }
+MODALS.costedit = function(){
+  var m = S.modal, w = S.wzs.filter(function(x){ return x.id === m.id; })[0]; if (!w) return '';
+  var i = w.items[m.i]; if (!i) return ''; var mp = S.products.get(i.id), cen = mp && mp.price > 0 ? calcP(mp).after : null;
+  var st = 'height:56px;border:2px solid #6D28D9;border-radius:12px;padding:0 14px;font-size:26px;font-weight:800;width:100%;background:#fff;outline:none';
+  return '<div class="overlay" data-a="closemodal"><div class="sheet" data-stop="1" role="dialog" aria-label="Cena zakupu w WZ">' +
+    '<div class="nav"><button class="link" data-a="wzdetail" data-id="' + esc(w.id) + '">' + IC.back + 'WZ</button></div>' +
+    '<div class="top" style="padding-top:0"><h1 style="font-size:22px;line-height:1.25">' + esc(i.name) + '</h1><div class="sub">' + fmt0(i.qty) + ' szt. × ' + fmt(i.price) + ' zł</div></div>' +
+    '<div class="card pad" style="display:flex;flex-direction:column;gap:10px">' +
+      '<label style="display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600;color:#4B5563">Cena zakupu (zł)<input id="ce_cost" inputmode="decimal" enterkeyhint="done" value="' + (i.cost != null ? fmt(i.cost) : '') + '" placeholder="0,00" style="' + st + '"></label>' +
+      (cen != null ? '<button class="chip" style="align-self:flex-start" data-a="costusecen" data-v="' + fmt(cen) + '">z cennika: ' + zl(cen) + '</button>' : '') +
+    '</div>' +
+    '<div style="padding:0 16px"><button class="btn primary" style="width:100%" data-a="costsave">Zapisz</button></div>' +
+    '</div></div>';
+};
 async function wzPdf(id){
   var w = S.wzs.filter(function(x){ return x.id === id; })[0]; if (!w) return;
   var c = S.clients.get(w.client), p = wzPay(w), t = wzTotals(w);
@@ -2958,6 +2974,23 @@ var A = {
     else if (w && w.type === 'supplier'){ S.modal = {type:'supwz', id:w.id}; render(); return; }
     else S.view = 'home';
     render(); window.scrollTo(0, 0);
+  },
+  costedit: function(el){ S.modal = {type:'costedit', id:S.modal.id, i:+el.dataset.i}; render(); setTimeout(function(){ var e = document.getElementById('ce_cost'); if (e){ e.focus(); if (e.select) e.select(); } }, 60); },
+  costusecen: function(el){ var e = document.getElementById('ce_cost'); if (e) e.value = el.dataset.v; },
+  costsave: async function(){
+    var m = S.modal, w = S.wzs.filter(function(x){ return x.id === m.id; })[0]; if (!w || !w.items[m.i]) return;
+    var raw = ((document.getElementById('ce_cost') || {}).value || '').trim(), v = parseNum(raw);
+    if (raw && !(v >= 0)){ toast('Wpisz cenę zakupu'); return; }
+    w.items[m.i].cost = raw ? r2(v) : null;
+    S.modal = {type:'wzdetail', id:w.id}; render();
+    try { await store.saveWzRec(w); toast('Zapisano · zarobek z WZ ' + zl(wzTotals(w).profit)); } catch(e){ toast('Nie udało się zapisać'); }
+  },
+  costsync: async function(){
+    var w = S.wzs.filter(function(x){ return x.id === S.modal.id; })[0]; if (!w) return;
+    var before = wzTotals(w).profit, n = 0;
+    w.items.forEach(function(i){ var a = wzCostNew(i); if (a != null){ i.cost = a; n++; } });
+    render(); if (!n) return;
+    try { await store.saveWzRec(w); var after = wzTotals(w).profit; toast('Zaktualizowane ceny zakupu: ' + n + ' · zarobek ' + zl(before) + ' → ' + zl(after)); try { fxDone(); } catch(e){} } catch(e){ toast('Nie udało się zapisać'); }
   },
   fillcost: async function(){
     var w = S.wzs.filter(function(x){ return x.id === S.modal.id; })[0]; if (!w) return;
